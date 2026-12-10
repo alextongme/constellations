@@ -77,6 +77,7 @@ button, select {
 .label.is-hover { color: var(--starlight); }
 .label.is-selected { color: var(--amber); }
 .label--sun { color: var(--starlight); }
+.label--planet { color: var(--starlight); text-transform: none; letter-spacing: 0.04em; font-size: 11px; }
 
 /* ── HUD: lets drags through to the scene except on its controls ── */
 .hud {

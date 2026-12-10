@@ -5,6 +5,7 @@ import {
   EQ_TO_GAL, MAG, ABSMAG, CI, NO_DIST, SPACE_SCALE,
   equatorialToScene, starColor, starPositions, unitFromRaDec, SKY_RADIUS,
 } from './sky.js';
+import { planetsOn } from './planets.js';
 
 // In the sky view the camera sits beside the Sun and its distance from it is
 // the zoom: closer means a narrower field of view. The stars are 1000 units
@@ -211,6 +212,23 @@ export function createScene(container, labelLayer, sky, { onSelect } = {}) {
   stars.frustumCulled = false;
   scene.add(stars);
 
+  // ── Planets, where they are now. They share the stars' shader. In 3D they
+  // collapse onto the Sun, since their orbits are far too small to see at
+  // that scale, and fade out the way stars with no distance do. ──
+  const planets = planetsOn(new Date());
+  const planetGeom = new THREE.BufferGeometry();
+  const planetSky = new Float32Array(planets.flatMap((p) => equatorialToScene(p.eq).map((c) => c * SKY_RADIUS)));
+  planetGeom.setAttribute('position', new THREE.BufferAttribute(planetSky, 3));
+  planetGeom.setAttribute('aSky', new THREE.BufferAttribute(planetSky, 3));
+  planetGeom.setAttribute('aSpace', new THREE.BufferAttribute(new Float32Array(planets.length * 3), 3));
+  planetGeom.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array(planets.flatMap((p) => starColor(p.bv))), 3));
+  planetGeom.setAttribute('aMag', new THREE.BufferAttribute(new Float32Array(planets.map((p) => p.mag)), 1));
+  planetGeom.setAttribute('aAbsMag', new THREE.BufferAttribute(new Float32Array(planets.length), 1));
+  planetGeom.setAttribute('aKnown', new THREE.BufferAttribute(new Float32Array(planets.length), 1));
+  const planetPoints = new THREE.Points(planetGeom, stars.material);
+  planetPoints.frustumCulled = false;
+  scene.add(planetPoints);
+
   // ── Constellation figures ──
   const at = (arr, i) => [arr[i * 3], arr[i * 3 + 1], arr[i * 3 + 2]];
   const figures = sky.constellations.map((c) => {
@@ -301,6 +319,13 @@ export function createScene(container, labelLayer, sky, { onSelect } = {}) {
   sunLabel.className = 'label label--sun';
   sunLabel.textContent = 'Sun · you are here';
   labelLayer.appendChild(sunLabel);
+  const planetLabels = planets.map((p, i) => {
+    const el = document.createElement('span');
+    el.className = 'label label--planet';
+    el.textContent = p.name;
+    labelLayer.appendChild(el);
+    return { el, at: toVec3(at(planetSky, i)) };
+  });
 
   // ── Camera and controls ──
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -521,6 +546,13 @@ export function createScene(container, labelLayer, sky, { onSelect } = {}) {
       el.style.opacity = String(show);
       el.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(-50%, -50%)`;
     });
+    for (const { el, at: p } of planetLabels) {
+      v.copy(p).applyMatrix4(camera.matrixWorldInverse);
+      if (mix > 0.98 || v.z >= 0) { el.style.opacity = '0'; continue; }
+      v.applyMatrix4(camera.projectionMatrix);
+      el.style.opacity = String(1 - mix);
+      el.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(12px, -50%)`;
+    }
     v.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
     if (mix < 0.5 || v.z >= 0) {
       sunLabel.style.opacity = '0';

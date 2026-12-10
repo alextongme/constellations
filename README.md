@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/alextongme/constellations/actions/workflows/ci.yml/badge.svg)](https://github.com/alextongme/constellations/actions/workflows/ci.yml)
 
-The real night sky in your browser: the 8,724 stars you can see with your own eyes, each at its measured position, joined into the 88 official constellations, over the Milky Way. Press **3D** and every star moves out to its true distance, so you can watch the constellations fall apart. Built with Three.js.
+The real night sky in your browser: the 8,724 stars you can see with your own eyes, each at its measured position, joined into the 88 official constellations, over the Milky Way, with the planets where they are today. Press **3D** and every star moves out to its true distance, so you can watch the constellations fall apart. Built with Three.js.
 
 **[Live Demo](https://alextongme.github.io/constellations/)**
 
@@ -29,7 +29,8 @@ The stars are real. The constellation figures are a convention. The Milky Way is
 | Brightness | Real, with an exposure boost in 3D | Apparent magnitude in the sky view. In 3D, m = M + 5 log₁₀(d / 10 pc) from where the camera is, plus 4 magnitudes of exposure so distant stars still show; their order is unchanged |
 | Constellations | Official list, common drawing | The 88 IAU constellations. The IAU fixes their names and boundaries, not stick figures; the lines are d3-celestial's, matched to catalog stars |
 | Milky Way band | Modelled | Drawn by a shader in galactic coordinates, so it runs where the real band does, widens toward the centre in Sagittarius and is split by the Great Rift. It is not a photograph |
-| Not shown | | The Sun, Moon and planets (they move), and the stars too faint to see |
+| Planets | Real, computed | Mercury to Uranus, placed for the moment the page opens from JPL's approximate orbital elements (Standish, valid 1800–2050), with Meeus's magnitude formulas. Checked against JPL Horizons: within 8 arcminutes and 0.2 magnitudes |
+| Not shown | | The Sun and Moon, and what is too faint to see: Neptune and the faint stars |
 
 Some numbers from the data: the nearest star is Alpha Centauri at 4.3 light-years, half the stars are farther than about 395, and the farthest is about 3,200, all within our own corner of a galaxy 100,000 light-years across. Orion's stars run from 26 to 1,977 light-years away.
 

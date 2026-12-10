@@ -566,10 +566,29 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
 
   function select(index, { turn = true } = {}) {
     selected = index;
+    markBody(null);
     showFigure(pickedLines, index);
     drawStart = performance.now();
     labels.forEach((el, i) => el.classList.toggle('is-selected', i === index));
     if (index >= 0 && turn) animateTo(viewOf(figures[index], true), mode === 'sky' ? TURN_MS : MODE_MS);
+  }
+
+  // Planets and the Moon, picked from the list: turn the sky view to where
+  // the body is at the time shown, switching out of 3D first if need be,
+  // where they sit on the Sun.
+  function markBody(name) {
+    for (const [i, l] of [...planetLabels, moonLabel].entries()) {
+      l.el.classList.toggle('is-selected', (PLANETS[i] || 'Moon') === name);
+    }
+  }
+  function goTo(name) {
+    select(-1);
+    markBody(name);
+    const from3d = mode === '3d';
+    mode = 'sky';
+    const at = name === 'Moon' ? moonLabel.at : planetLabels[PLANETS.indexOf(name)].at;
+    const dist = from3d ? SKY_DIST.start : THREE.MathUtils.clamp(currentState().dist, SKY_DIST.min, SKY_DIST.max);
+    animateTo({ target: new THREE.Vector3(), dir: at.clone().normalize().negate(), dist, mix: 0, fov: skyFov(dist) }, from3d ? MODE_MS : TURN_MS);
   }
 
   function setMode(next) {
@@ -756,6 +775,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
 
   return {
     select,
+    goTo,
     setMode,
     setInset,
     get mode() { return mode; },

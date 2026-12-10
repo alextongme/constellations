@@ -2,6 +2,7 @@ import './styles/main.css';
 import sky from './data/sky.json';
 import { createScene } from './scripts/scene.js';
 import { constellationFacts, stripPosition } from './scripts/sky.js';
+import { PLANETS } from './scripts/planets.js';
 
 const $ = (id) => document.getElementById(id);
 const number = (n) => Math.round(n).toLocaleString('en-US');
@@ -10,9 +11,19 @@ const starCount = number(sky.stars.length);
 $('star-count').textContent = starCount;
 for (const el of document.querySelectorAll('.js-star-count')) el.textContent = starCount;
 
-// The list, alphabetical, for people who would rather pick than tap.
+// The list, for people who would rather pick than tap: the Moon and the
+// planets out from the Sun, then the constellations A to Z.
+function group(label, options) {
+  const el = document.createElement('optgroup');
+  el.label = label;
+  el.append(...options);
+  return el;
+}
 const order = sky.constellations.map((c, i) => [c.name, i]).sort(([a], [b]) => a.localeCompare(b));
-for (const [name, i] of order) $('pick').add(new Option(name, String(i)));
+$('pick').append(
+  group('Moon and planets', ['Moon', ...PLANETS].map((name) => new Option(name, `body:${name}`))),
+  group('Constellations', order.map(([name, i]) => new Option(name, String(i)))),
+);
 
 const view = createScene($('scene-container'), $('labels'), sky, { onSelect: show, onTime: showTime });
 
@@ -23,13 +34,21 @@ function setText(el, text) {
   if (el.textContent !== text) el.textContent = text;
 }
 function showTime(ms, playing) {
-  setText($('time-date'), dateFormat.format(ms));
+  const date = dateFormat.format(ms);
+  setText($('time-date'), date);
+  // Now only does something once the sky is on another day.
+  $('time-now').disabled = date === dateFormat.format(Date.now());
   setText($('time-play'), playing ? 'Pause' : 'Play');
   $('time-play').setAttribute('aria-pressed', String(playing));
 }
 showTime(view.time, false);
 $('time-play').addEventListener('click', () => view.play(!view.playing));
-$('time-now').addEventListener('click', () => view.resetTime());
+$('time-now').addEventListener('click', () => {
+  view.resetTime();
+  // Now has just switched itself off, so keep keyboard focus in the strip.
+  if (view.playing) return;
+  $('time-play').focus();
+});
 $('time-rate').addEventListener('change', (e) => view.setRate(Number(e.target.value)));
 
 function show(index) {
@@ -66,11 +85,15 @@ function updateModeButton() {
   $('detail-mode').textContent = view.mode === 'sky' ? 'See it in 3D' : 'Back to the sky';
 }
 
+function syncMode() {
+  $('mode-sky').setAttribute('aria-pressed', String(view.mode === 'sky'));
+  $('mode-3d').setAttribute('aria-pressed', String(view.mode === '3d'));
+  updateModeButton();
+}
+
 function setMode(mode) {
   view.setMode(mode);
-  $('mode-sky').setAttribute('aria-pressed', String(mode === 'sky'));
-  $('mode-3d').setAttribute('aria-pressed', String(mode === '3d'));
-  updateModeButton();
+  syncMode();
 }
 
 $('mode-sky').addEventListener('click', () => setMode('sky'));
@@ -78,6 +101,11 @@ $('mode-3d').addEventListener('click', () => setMode('3d'));
 $('detail-mode').addEventListener('click', () => setMode(view.mode === 'sky' ? '3d' : 'sky'));
 
 $('pick').addEventListener('change', (e) => {
+  if (e.target.value.startsWith('body:')) {
+    view.goTo(e.target.value.slice(5)); // into the sky view if in 3D
+    syncMode();
+    return;
+  }
   const index = e.target.value === '' ? -1 : Number(e.target.value);
   view.select(index);
   show(index);

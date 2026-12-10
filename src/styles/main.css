@@ -430,6 +430,7 @@ kbd {
 }
 
 .time__btn[aria-pressed='true'] { color: var(--amber); }
+.time__btn:disabled { opacity: 0.4; cursor: default; }
 
 .time__date {
   display: flex;
@@ -496,7 +497,7 @@ kbd {
   .hud__credit a:hover { border-color: var(--starlight); }
   .brief__close:hover,
   .mode__btn:hover,
-  .time__btn:hover,
+  .time__btn:not(:disabled):hover,
   .time__rate:hover,
   .hud__social:hover,
   .about summary:hover .about__sign { color: var(--starlight); }

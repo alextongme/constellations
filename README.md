@@ -6,12 +6,13 @@ An interactive 3D space visualization built with Three.js. Explore stars, planet
 
 **[Live Demo](https://alextongme.github.io/constellations/)**
 
-![constellations](./src/images/constellations.png)
+![The constellations scene: textured planets, asteroids and a star field, with camera coordinates in the corner](./src/images/constellations.png)
 
 ## Features
 
 - Full-viewport 3D scene with 1000+ stars, textured planets, and drifting asteroids
 - Orbit controls — drag to rotate, scroll to zoom
+- Fly through the scene with WASD or the arrow keys, with a speed slider in the corner
 - Observatory-style HUD overlay with live camera coordinates
 - Auto-deploys via GitHub Actions
 
@@ -47,3 +48,7 @@ npm test
 ## Architecture
 
 See [REVAMP.md](./REVAMP.md) for detailed architecture decisions and technical tradeoffs from the project revamp.
+
+## License
+
+[MIT](./LICENSE)

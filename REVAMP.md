@@ -61,12 +61,18 @@ The original project was built as a Three.js learning exercise over 3 days. It w
 - `sources.txt` — reference links (moved to README)
 - `postcss.config.js`, `webpack.*.js` — replaced by Vite
 
-**New structure**:
+**New structure** (as of the December 2026 rebuild):
 ```
+scripts/
+  build-sky.mjs    — Builds src/data/sky.json from the HYG and d3-celestial catalogs
 src/
-  main.js          — Entry point (4 lines)
+  main.js          — Entry point: the panel, the list, the Sky / 3D switch
+  data/
+    sky.json       — 8,724 stars and 88 constellations (CC BY-SA 4.0, see NOTICE.md)
   scripts/
-    scene.js       — Three.js scene setup, animation loop, resize handling
+    scene.js       — Three.js scene: shaders, camera, picking, labels, frame loop
+    sky.js         — Pure sky maths (coordinates, colours, facts), tested in Node
+    look-keys.js   — Which keys turn the view and which belong to a focused control
   styles/
     main.css       — All styles with CSS custom properties
 ```
@@ -76,21 +82,32 @@ src/
 - **`import.meta.url` for assets** instead of string paths — Vite resolves these at build time, enabling content hashing and proper asset pipeline.
 - **BufferGeometry API** — the old code used `geometry.vertices` (removed in Three.js r125+). Refactored to use `BufferGeometry` position attributes for asteroid vertex displacement.
 
-### Frontend Design — Observatory HUD
+### Frontend Design — the real sky (December 2026)
 
-**Concept**: The UI is a translucent heads-up display layered over the 3D scene, evoking a space station viewport or planetarium instrument panel.
+The March 2026 revamp kept the 2020 scene: textured planets, ships, asteroids and a random star field, with a serif "observatory HUD". In December 2026 it was rebuilt around real data, because a portfolio piece called *constellations* should show real constellations.
+
+**What changed**:
+- **Data, not decoration.** 8,724 naked-eye stars from HYG v4.1 at their measured positions and distances, and the 88 IAU constellations from d3-celestial, joined by `scripts/build-sky.mjs` into one 385 KB JSON file (150 KB gzipped). Serpens comes in two pieces in both catalogs and is merged, so the count is 88.
+- **One idea to show.** The Sky / 3D switch moves each star from the sky sphere out to its true distance. The figure you picked turns side-on and visibly falls apart, which is the point of the page.
+- **Removed:** the ships, the made-up planets, WASD flying, the speed slider and auto-rotate. They were keyboard-only or invented, and the page is meant to be accurate and to work the same on a phone.
+- **Honest about the model.** The Milky Way band is drawn by a shader in galactic coordinates, not photographed; the page and the README say so. The README's "How accurate is it?" table lists what is measured, converted, conventional or modelled.
+
+**Rendering**:
+- All stars are one `THREE.Points` draw. Each star carries both positions (sky and space) and the shader mixes them by one uniform, so the switch is a single tween. In 3D, a star's size comes from m = M + 5 log₁₀(d / 10 pc) measured from the camera, so stars brighten as you approach them.
+- Constellation lines use the same two-position trick, plus a per-segment index so a picked figure draws itself stroke by stroke.
+- Picking measures the pointer's distance to every projected line segment on screen (18px for a mouse, 32px for touch), so a thin line is still easy to tap.
+- The panel covers part of the screen, so the projection is shifted with `camera.setViewOffset` to centre the view in the open sky beside or above it. Labels and picking use the same projection, so they follow without extra code.
 
 **Design system**:
-- **Typography**: Cormorant Garamond (display) + Instrument Sans (body). The serif display font provides gravitas and elegance; the geometric sans handles functional UI text. Both are distinctive without being distracting.
-- **Color**: Near-black background (`#020208`), cool white text (`#e8e8f0`), blue-violet accent (`rgba(120, 140, 255, 0.6)`). Minimal palette, maximum contrast.
-- **Layout**: Full-viewport with fixed HUD overlay. `pointer-events: none` on the HUD container lets Three.js orbit controls work through the overlay, with `pointer-events: auto` selectively re-enabled on interactive elements.
-- **Effects**: Scanline overlay (repeating gradient), subtle grid (masked with radial gradient), corner brackets, crosshair, pulsing status indicator. These details create the "instrument" feel without overwhelming the scene.
-- **Animation**: Staggered entrance sequence — canvas first, then HUD fades in, nav slides down, hero reveals, corners and crosshair appear last. Creates a "system boot" feeling.
+- **Type**: Chakra Petch 600 for the title and headings, IBM Plex Mono 400 for everything else. Only those two weights load.
+- **Colour**: void `#05060a`, starlight `#ece8df`, and amber `#ffb547` used only for the picked constellation, the active view and the main button.
+- **Surfaces**: one flat, opaque panel with a 1px border; no shadows, no scanlines or grids. One starlight focus ring on every control. Hovers only apply under `(hover: hover) and (pointer: fine)`, and touch screens get touch wording and 40px tap targets.
+- **Motion**: camera flights and the figure drawing honour `prefers-reduced-motion` in JavaScript, because the CSS media query does not reach a WebGL canvas.
 
 **Tradeoffs**:
-- **No framework (React, Vue, etc.)** — This is a single-view app with zero interactivity beyond Three.js controls. A framework would add bundle weight and complexity for no benefit.
-- **CSS-only animations** — No GSAP dependency for the overlay (removed from production dependencies). GSAP's power isn't needed for simple entrance animations.
-- **SVG icons inline** — No icon library dependency. Two social icons don't justify a package.
+- **No framework** — still a single view with a handful of controls.
+- **Data in the bundle** rather than fetched — one request, and the 150 KB gzipped is smaller than the 3D models it replaced.
+- **GSAP** is still listed in `package.json` but nothing imports it, so it is not in the bundle. Removing it changes the lockfile, so it waits for the next dependency update.
 
 ### Deployment — GitHub Pages via Actions
 
@@ -111,18 +128,19 @@ src/
 
 ### What Was Kept
 
-Not everything was thrown away:
-- **The Three.js scene concept** — stars, asteroids, textured moon, blood moon, wireframe planet. The original creative vision was solid.
-- **OrbitControls** — the right interaction model for a space exploration visualization.
-- **Texture assets** — moon.png, mars.jpg, asteroid.jpeg. These were well-chosen.
-- **favicon.ico** — moved to public root.
+- **The name and the idea** — a sky you can turn around in, now with the real stars.
+- **OrbitControls** — still the right model: in the sky view the camera sits at the Sun and drag turns it; in 3D it orbits the Sun or the picked figure.
+- **Vite, the GitHub Pages pipeline and the tests' runner** — unchanged.
+- **favicon.ico**.
+
+The 3D models, textures, the custom font and the GIFs were deleted; nothing in the new scene uses an image.
 
 ## Security
 
 - Secret scanning and push protection enabled on the GitHub repository
 - `.gitignore` updated to exclude `dist/`, `node_modules/`, `.DS_Store`
 - No secrets, API keys, or credentials in the codebase
-- All dependencies are actively maintained (Three.js, Vite, GSAP)
+- All dependencies are actively maintained (Three.js, Vite; GSAP is listed but unused)
 
 ## Metrics
 
@@ -134,6 +152,7 @@ Not everything was thrown away:
 | Lines of commented-out code | ~200 | 0 |
 | Build toolchain | Webpack 4 + Babel + node-sass + PostCSS | Vite |
 | Deployment | Manual build + commit dist/ | Auto CI/CD on push |
-| Bundle size (JS, gzipped) | ~130KB (unoptimized) | ~124KB |
+| Bundle size (JS, gzipped) | ~130KB (unoptimized) | ~280KB, of which ~150KB is the star catalog (Dec 2026) |
+| Other assets loaded | 3 textures + 14 3D models (~14 MB) | none but two web fonts (Dec 2026) |
 | Responsive | No | Yes |
 | Accessibility | None | Semantic HTML, aria-labels, contrast |

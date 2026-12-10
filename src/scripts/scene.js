@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import { flyKeys, keyBelongsToControl } from './fly-keys.js';
 
 export const modelPaths = {
   earthPlanet: new URL('../models/earth-planet.glb', import.meta.url).href,
@@ -174,9 +175,15 @@ export function createScene(container) {
   let flySpeed = 0.2;
   if (speedSlider) speedSlider.addEventListener('input', (e) => { flySpeed = e.target.value / 100; });
 
-  const flyKeys = new Set(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','KeyW','KeyA','KeyS','KeyD','Space']);
-  window.addEventListener('keydown', (e) => { if (flyKeys.has(e.code)) e.preventDefault(); keys[e.code] = true; });
-  window.addEventListener('keyup', (e) => { if (flyKeys.has(e.code)) e.preventDefault(); keys[e.code] = false; });
+  window.addEventListener('keydown', (e) => {
+    if (keyBelongsToControl(e.code, e.target)) return;
+    if (flyKeys.has(e.code)) e.preventDefault();
+    keys[e.code] = true;
+  });
+  window.addEventListener('keyup', (e) => {
+    if (flyKeys.has(e.code) && !keyBelongsToControl(e.code, e.target)) e.preventDefault();
+    keys[e.code] = false;
+  });
 
   // Touch screens have no keyboard: holding an on-screen button stands in for its key.
   for (const btn of document.querySelectorAll('[data-fly]')) {

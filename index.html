@@ -47,7 +47,7 @@
               <select id="pick"><option value="">Choose one&hellip;</option></select>
             </label>
             <details class="about">
-              <summary>Is this real?</summary>
+              <summary>Is this real?<span class="about__sign" aria-hidden="true"></span></summary>
               <div class="about__body">
                 <p><strong>The stars are.</strong> All <span class="js-star-count">8,724</span> are real stars you could see with your own eyes from a dark place. Their positions and distances come mostly from ESA's Hipparcos satellite, which measured over 100,000 stars between 1989 and 1993.</p>
                 <p><strong>Size is brightness, colour is heat.</strong> Blue-white stars burn hotter than the Sun, orange ones cooler. Each colour comes from the star's measured colour index.</p>
@@ -68,6 +68,14 @@
               <div class="brief__row"><dt>Brightest</dt><dd id="detail-brightest"></dd></div>
               <div class="brief__row"><dt>Distance</dt><dd id="detail-distance"></dd></div>
             </dl>
+            <div class="strip" aria-hidden="true">
+              <div class="strip__track" id="detail-strip"></div>
+              <div class="strip__scale">
+                <span style="left: 25%">10</span>
+                <span style="left: 50%">100</span>
+                <span style="left: 75%">1,000 ly</span>
+              </div>
+            </div>
             <p class="brief__note" id="detail-note"></p>
             <div class="brief__actions">
               <button class="hud__btn hud__btn--primary" id="detail-mode" type="button"></button>

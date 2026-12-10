@@ -123,13 +123,30 @@ button, select {
   border-color: var(--amber);
 }
 
-/* Sky / 3D switch */
+/* Sky / 3D switch. Two equal columns, so the amber bar under the active view
+   slides exactly one column when the view changes. */
 .mode {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   border: 1px solid var(--line);
   border-radius: 3px;
   background: var(--panel);
 }
+
+.mode::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 50%;
+  height: 2px;
+  background: var(--amber);
+  pointer-events: none;
+  transition: transform 0.35s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+.mode:has(#mode-3d[aria-pressed='true'])::after { transform: translateX(100%); }
 
 .mode__btn {
   min-width: 56px;
@@ -141,10 +158,7 @@ button, select {
   transition: color 0.2s;
 }
 
-.mode__btn[aria-pressed='true'] {
-  color: var(--amber);
-  box-shadow: inset 0 -2px 0 var(--amber);
-}
+.mode__btn[aria-pressed='true'] { color: var(--amber); }
 
 .hud__main {
   flex: 1;
@@ -257,6 +271,54 @@ kbd {
   transition: border-color 0.2s;
 }
 
+/* Distance strip: the picked figure's stars on one light-year line. Amber,
+   because these are the picked constellation's stars. */
+.strip {
+  position: relative;
+  height: 30px;
+  margin-top: 12px;
+}
+
+.strip__track {
+  position: absolute;
+  top: 6px;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: var(--line);
+}
+
+.strip__dot {
+  position: absolute;
+  top: -3px;
+  width: 7px;
+  height: 7px;
+  margin-left: -3.5px;
+  border-radius: 50%;
+  background: var(--amber);
+  opacity: 0.6;
+}
+
+.strip__scale span {
+  position: absolute;
+  top: 14px;
+  transform: translateX(-50%);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  white-space: nowrap;
+  color: var(--faint);
+}
+
+.strip__scale span::before {
+  content: '';
+  position: absolute;
+  top: -11px;
+  left: 50%;
+  width: 1px;
+  height: 5px;
+  background: var(--line);
+}
+
 .brief__note {
   margin-top: 14px;
   font-size: 12px;
@@ -279,12 +341,55 @@ kbd {
 }
 
 .about summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   font-size: 12px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   cursor: pointer;
-  list-style-position: inside;
+  list-style: none;
 }
+
+.about summary::-webkit-details-marker { display: none; }
+
+/* A plus that turns into a minus: the vertical stroke turns flat */
+.about__sign {
+  position: relative;
+  width: 10px;
+  height: 10px;
+  color: var(--dim);
+  transition: color 0.2s;
+}
+
+.about__sign::before,
+.about__sign::after {
+  content: '';
+  position: absolute;
+  top: 4.5px;
+  left: 0;
+  width: 10px;
+  height: 1px;
+  background: currentColor;
+  transition: transform 0.25s;
+}
+
+.about__sign::after { transform: rotate(90deg); }
+.about[open] .about__sign::after { transform: rotate(0deg); }
+
+/* The body slides open where the browser supports animating to auto height;
+   elsewhere it opens at once, as before */
+.about {
+  interpolate-size: allow-keywords;
+}
+
+.about::details-content {
+  block-size: 0;
+  overflow: hidden;
+  transition: block-size 0.25s, content-visibility 0.25s allow-discrete;
+}
+
+.about[open]::details-content { block-size: auto; }
 
 .about__body p {
   margin-top: 10px;
@@ -341,7 +446,8 @@ kbd {
 .hud__credit a:focus-visible { border-color: var(--starlight); }
 .brief__close:focus-visible,
 .mode__btn:focus-visible,
-.hud__social:focus-visible { color: var(--starlight); }
+.hud__social:focus-visible,
+.about summary:focus-visible .about__sign { color: var(--starlight); }
 
 @media (hover: hover) and (pointer: fine) {
   .hud__btn:hover,
@@ -349,8 +455,17 @@ kbd {
   .hud__credit a:hover { border-color: var(--starlight); }
   .brief__close:hover,
   .mode__btn:hover,
-  .hud__social:hover { color: var(--starlight); }
+  .hud__social:hover,
+  .about summary:hover .about__sign { color: var(--starlight); }
   .rhino-link:hover path { fill: var(--starlight); }
+}
+
+/* Reduced motion: the switch bar and the "Is this real?" body jump instead */
+@media (prefers-reduced-motion: reduce) {
+  .mode::after,
+  .about__sign::before,
+  .about__sign::after,
+  .about::details-content { transition: none; }
 }
 
 /* ── Touch screens: touch wording, 40px tap targets ── */

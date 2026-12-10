@@ -178,6 +178,21 @@ export function createScene(container) {
   window.addEventListener('keydown', (e) => { if (flyKeys.has(e.code)) e.preventDefault(); keys[e.code] = true; });
   window.addEventListener('keyup', (e) => { if (flyKeys.has(e.code)) e.preventDefault(); keys[e.code] = false; });
 
+  // Touch screens have no keyboard: holding an on-screen button stands in for its key.
+  for (const btn of document.querySelectorAll('[data-fly]')) {
+    const code = btn.dataset.fly;
+    const stop = () => { keys[code] = false; };
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      btn.setPointerCapture(e.pointerId);
+      keys[code] = true;
+    });
+    btn.addEventListener('pointerup', stop);
+    btn.addEventListener('pointercancel', stop);
+    btn.addEventListener('lostpointercapture', stop);
+    btn.addEventListener('contextmenu', (e) => e.preventDefault());
+  }
+
   function handleFlyControls() {
     const direction = new THREE.Vector3();
     camera.getWorldDirection(direction);

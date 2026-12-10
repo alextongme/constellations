@@ -41,13 +41,25 @@
           <p class="hud__label">THREE.JS VISUALIZATION</p>
           <h1 class="hud__headline">Navigate the<br />cosmic void</h1>
           <div class="hud__divider"></div>
-          <p class="hud__controls">
+          <p class="hud__controls hud__controls--keys">
             <span class="hud__key">drag</span> to orbit
             <span class="hud__separator">/</span>
             <span class="hud__key">scroll</span> to zoom
             <span class="hud__separator">/</span>
             <span class="hud__key">wasd</span> / <span class="hud__key">arrows</span> to fly
           </p>
+          <p class="hud__controls hud__controls--touch">
+            <span class="hud__key">drag</span> to orbit
+            <span class="hud__separator">/</span>
+            <span class="hud__key">pinch</span> to zoom
+            <span class="hud__separator">/</span>
+            hold <span class="hud__key">&#9650;</span> <span class="hud__key">&#9660;</span> to fly
+          </p>
+        </div>
+
+        <div class="hud__fly">
+          <button class="hud__fly-btn" data-fly="KeyW" aria-label="Fly forward">&#9650;</button>
+          <button class="hud__fly-btn" data-fly="KeyS" aria-label="Fly back">&#9660;</button>
         </div>
 
         <div class="hud__crosshair">

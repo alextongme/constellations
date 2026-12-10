@@ -6,16 +6,18 @@ The real night sky in your browser: the 8,724 stars you can see with your own ey
 
 **[Live Demo](https://alextongme.github.io/constellations/)**
 
-![Orion picked in the sky view: its figure drawn in amber, with a card giving its 23 stars, its brightest star Rigel and its distances of 26 to 1,977 light-years](./src/images/constellations.png)
+![Orion picked in the sky view: its figure drawn in amber, with a card giving its 23 stars, its brightest star Rigel and its distances of 26 to 1,977 light-years](./docs/sky-orion.jpg)
 
 ## Features
 
 - **The sky from Earth.** Drag to look around, scroll or pinch to zoom, or use the arrow keys.
-- **Pick a constellation** by tapping its lines or choosing it from the list. Its card gives the number of stars in the figure, the brightest one, and how far away they are.
+- **Pick a constellation** by tapping its lines or choosing it from the list. Its card gives the number of stars in the figure, the brightest one, and how far away they are. The same list also turns the sky to the Moon or any planet.
 - **3D.** Every star flies out to its measured distance, the figure turns side-on, and the flat shape comes apart. The Sun is labelled, so you can see where Earth's view comes from.
 - **Time.** Play runs the clock at a day, a week or a month a second, anywhere from 1800 to 2050, and Now jumps back. Each planet trails where it was over the last 90 days.
 - **The same on a phone.** Touch wording, 40px tap targets, and the panel becomes a sheet at the bottom with the view centred in the sky above it.
 - **Reduced motion** is respected: no camera flights, and figures appear at once instead of drawing themselves.
+
+![Orion in 3D: its stars fly out to their true distances and the flat figure stretches into long lines](./docs/sky-3d.gif)
 
 ## How accurate is it?
 
@@ -35,6 +37,10 @@ The stars are real. The constellation figures are a convention. The Milky Way is
 | Not shown | | The Sun, Pluto and the other dwarf planets, and the stars too faint to see |
 
 Some numbers from the data: the nearest star is Alpha Centauri at 4.3 light-years, half the stars are farther than about 395, and the farthest is about 3,200, all within our own corner of a galaxy 100,000 light-years across. Orion's stars run from 26 to 1,977 light-years away.
+
+## How it works
+
+The 3D view is one number. Every star is uploaded to the GPU once with two positions: `aSky`, its direction on the sky, and `aSpace`, where it really sits in space. The vertex shader draws it at `mix(aSky, aSpace, uMix)`, and pressing **3D** animates the uniform `uMix` from 0 to 1. Brightness blends the same way, from the apparent magnitude seen from Earth to the magnitude seen from wherever the camera is. The constellation lines read the same `uMix`, so all 8,724 stars move in a single draw call, the figures move with them, and the CPU does no per-star work. The shaders are in [`src/scripts/scene.js`](./src/scripts/scene.js).
 
 ## Data and licences
 
@@ -63,19 +69,15 @@ It prints the star count, the number without a distance, and any line vertex it 
 - **GitHub Pages**: hosting, deployed by GitHub Actions
 - Vanilla JS and CSS, no framework
 
-## Development
+## Run it locally
 
 ```bash
+git clone https://github.com/alextongme/constellations.git && cd constellations
 npm ci
 npm run dev
 ```
 
-## Build
-
-```bash
-npm run build
-npm run preview
-```
+`npm run build` writes the site to `dist/`, and `npm run preview` serves that build.
 
 ## Tests
 
@@ -89,6 +91,14 @@ npm test
 
 See [REVAMP.md](./REVAMP.md) for the architecture decisions and tradeoffs.
 
+## Status
+
+Live and maintained. First built in June 2020 as a Three.js exercise, rebuilt as the real night sky in December 2026.
+
 ## License
 
 Code: [MIT](./LICENSE). Star data (`src/data/sky.json`): CC BY-SA 4.0, see [src/data/NOTICE.md](./src/data/NOTICE.md).
+
+---
+
+Built by [Alex Tong](https://alextong.me/?utm_source=github&utm_medium=bio&utm_campaign=evergreen&utm_content=footer).

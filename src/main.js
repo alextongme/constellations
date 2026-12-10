@@ -1,7 +1,7 @@
 import './styles/main.css';
 import sky from './data/sky.json';
 import { createScene } from './scripts/scene.js';
-import { constellationFacts } from './scripts/sky.js';
+import { constellationFacts, stripPosition } from './scripts/sky.js';
 
 const $ = (id) => document.getElementById(id);
 const number = (n) => Math.round(n).toLocaleString('en-US');
@@ -31,6 +31,16 @@ function show(index) {
   $('detail-stars').textContent = String(facts.starCount);
   $('detail-brightest').textContent = `${facts.brightest.name || 'unnamed'} · magnitude ${facts.brightest.mag.toFixed(1)}`;
   $('detail-distance').textContent = `${number(facts.nearestLy)}–${number(facts.farthestLy)} light-years`;
+  // One dot per star on a fixed light-year scale: a tight cluster means the
+  // figure is a real group, a wide spread means it only lines up from Earth.
+  $('detail-strip').replaceChildren(
+    ...facts.distancesLy.map((ly) => {
+      const dot = document.createElement('span');
+      dot.className = 'strip__dot';
+      dot.style.left = `${(stripPosition(ly) * 100).toFixed(2)}%`;
+      return dot;
+    }),
+  );
   $('detail-note').textContent =
     `From Earth these stars make one flat shape. In space they are ${number(facts.nearestLy)} to ${number(facts.farthestLy)} light-years away, so from anywhere else the shape falls apart.`;
   updateModeButton();

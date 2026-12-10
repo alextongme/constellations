@@ -90,5 +90,13 @@ export function constellationFacts(sky, constellation) {
     brightest: { index: brightest, name: sky.names[brightest] || null, mag: sky.stars[brightest][MAG] },
     nearestLy: Math.min(...distances),
     farthestLy: Math.max(...distances),
+    distancesLy: distances,
   };
+}
+
+// Where a distance sits on the card's strip, from 0 to 1: a log scale from 1
+// to 10,000 light-years, so 10, 100 and 1,000 fall at a quarter, a half and
+// three quarters. The same scale for every constellation, so they compare.
+export function stripPosition(ly) {
+  return Math.max(0, Math.min(1, Math.log10(ly) / 4));
 }

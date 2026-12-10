@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/alextongme/constellations/actions/workflows/ci.yml/badge.svg)](https://github.com/alextongme/constellations/actions/workflows/ci.yml)
 
-The real night sky in your browser: the 8,724 stars you can see with your own eyes, each at its measured position, joined into the 88 official constellations, over the Milky Way, with the planets where they are today. Press **3D** and every star moves out to its true distance, so you can watch the constellations fall apart. Built with Three.js.
+The real night sky in your browser: the 8,724 stars you can see with your own eyes, each at its measured position, joined into the 88 official constellations, over the Milky Way, with the Moon and all eight planets where they are today, and a clock you can run to watch them move. Press **3D** and every star moves out to its true distance, so you can watch the constellations fall apart. Built with Three.js.
 
 **[Live Demo](https://alextongme.github.io/constellations/)**
 
@@ -13,6 +13,7 @@ The real night sky in your browser: the 8,724 stars you can see with your own ey
 - **The sky from Earth.** Drag to look around, scroll or pinch to zoom, or use the arrow keys.
 - **Pick a constellation** by tapping its lines or choosing it from the list. Its card gives the number of stars in the figure, the brightest one, and how far away they are.
 - **3D.** Every star flies out to its measured distance, the figure turns side-on, and the flat shape comes apart. The Sun is labelled, so you can see where Earth's view comes from.
+- **Time.** Play runs the clock at a day, a week or a month a second, anywhere from 1800 to 2050, and Now jumps back. Each planet trails where it was over the last 90 days.
 - **The same on a phone.** Touch wording, 40px tap targets, and the panel becomes a sheet at the bottom with the view centred in the sky above it.
 - **Reduced motion** is respected: no camera flights, and figures appear at once instead of drawing themselves.
 
@@ -29,8 +30,9 @@ The stars are real. The constellation figures are a convention. The Milky Way is
 | Brightness | Real, with an exposure boost in 3D | Apparent magnitude in the sky view. In 3D, m = M + 5 log₁₀(d / 10 pc) from where the camera is, plus 4 magnitudes of exposure so distant stars still show; their order is unchanged |
 | Constellations | Official list, common drawing | The 88 IAU constellations. The IAU fixes their names and boundaries, not stick figures; the lines are d3-celestial's, matched to catalog stars |
 | Milky Way band | Modelled | Drawn by a shader in galactic coordinates, so it runs where the real band does, widens toward the centre in Sagittarius and is split by the Great Rift. It is not a photograph |
-| Planets | Real, computed | Mercury to Uranus, placed for the moment the page opens from JPL's approximate orbital elements (Standish, valid 1800–2050), with Meeus's magnitude formulas. Checked against JPL Horizons: within 8 arcminutes and 0.2 magnitudes |
-| Not shown | | The Sun and Moon, and what is too faint to see: Neptune and the faint stars |
+| Planets | Real, computed | All eight, from JPL's approximate orbital elements (Standish, valid 1800–2050) and Meeus's magnitude formulas, for now or any date the clock is run to. Trails show the last 90 days. Checked against JPL Horizons: within 8 arcminutes and 0.2 magnitudes. Neptune is shown though too faint to see |
+| Moon | Real, computed | Schlyter's method (a Kepler orbit plus the 17 largest solar perturbations), from the Earth's centre, so up to a degree off what one place on Earth sees. Lit from the Sun's real direction, so the phase is real. Within 4 arcminutes of JPL Horizons |
+| Not shown | | The Sun, Pluto and the other dwarf planets, and the stars too faint to see |
 
 Some numbers from the data: the nearest star is Alpha Centauri at 4.3 light-years, half the stars are farther than about 395, and the farthest is about 3,200, all within our own corner of a galaxy 100,000 light-years across. Orion's stars run from 26 to 1,977 light-years away.
 

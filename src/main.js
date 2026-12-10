@@ -14,7 +14,23 @@ for (const el of document.querySelectorAll('.js-star-count')) el.textContent = s
 const order = sky.constellations.map((c, i) => [c.name, i]).sort(([a], [b]) => a.localeCompare(b));
 for (const [name, i] of order) $('pick').add(new Option(name, String(i)));
 
-const view = createScene($('scene-container'), $('labels'), sky, { onSelect: show });
+const view = createScene($('scene-container'), $('labels'), sky, { onSelect: show, onTime: showTime });
+
+// The clock for the planets and the Moon. Called every frame while playing,
+// so the page is only touched when the text changes.
+const dateFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+function setText(el, text) {
+  if (el.textContent !== text) el.textContent = text;
+}
+function showTime(ms, playing) {
+  setText($('time-date'), dateFormat.format(ms));
+  setText($('time-play'), playing ? 'Pause' : 'Play');
+  $('time-play').setAttribute('aria-pressed', String(playing));
+}
+showTime(view.time, false);
+$('time-play').addEventListener('click', () => view.play(!view.playing));
+$('time-now').addEventListener('click', () => view.resetTime());
+$('time-rate').addEventListener('change', (e) => view.setRate(Number(e.target.value)));
 
 function show(index) {
   const panel = $('brief');

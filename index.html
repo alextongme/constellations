@@ -54,8 +54,9 @@
                 <p><strong>3D uses true distances.</strong> As Earth circles the Sun, a nearby star seems to shift a tiny bit against the far background. That shift, called parallax, gives its distance. The nearest star here, Alpha Centauri, is 4.3 light-years away; about half are farther than 400. In 3D, brightness comes from each star's real power and how far you are from it, so a star gets brighter as you get closer. Far stars have wide error bars.</p>
                 <p><strong>Constellations are a point of view.</strong> The 88 official constellations, fixed by the International Astronomical Union in 1922, are patterns seen from Earth. Their stars are rarely near each other: Orion's run from 26 to nearly 2,000 light-years away.</p>
                 <p><strong>All of this is our own corner of the Milky Way.</strong> The farthest star here is about 3,200 light-years away, in a galaxy about 100,000 light-years across. The glowing band is the galaxy's disk seen edge-on from inside. It runs where the real band runs and is brightest toward the centre of the galaxy in Sagittarius, about 26,000 light-years away. The band is drawn by the program, not photographed.</p>
-                <p><strong>The planets are where they are today.</strong> Mercury, Venus, Mars, Jupiter, Saturn and Uranus are worked out from their orbits each time the page opens, to within a quarter of the Moon's width of NASA's figures. They wander along the zodiac, which is how they got their name: planet is Greek for wanderer. In 3D they collapse onto the Sun, because all their orbits fit inside a thousandth of a light-year.</p>
-                <p><strong>Not shown:</strong> the Sun and Moon, and what is too faint to see: Neptune, and hundreds of billions of stars.</p>
+                <p><strong>The planets are where they are today.</strong> All eight are worked out from their orbits, to within a quarter of the Moon's width of NASA's figures. Neptune is the one thing here too faint to see without a telescope. Planets wander along the zodiac, which is how they got their name: planet is Greek for wanderer. The trail behind each is where it was over the last 90 days. Press Play to run time forward, anywhere from 1800 to 2050, and watch some loop backwards for a while, as Earth overtakes them or they overtake Earth. In 3D they collapse onto the Sun, because all their orbits fit inside a thousandth of a light-year.</p>
+                <p><strong>So is the Moon.</strong> It is lit from where the Sun really is, so its phase is real, and it is drawn at its real width once you zoom in. It is placed as seen from the centre of the Earth; from where you stand it can be up to a degree off.</p>
+                <p><strong>Not shown:</strong> the Sun, Pluto and the other dwarf planets, and hundreds of billions of stars too faint to see.</p>
                 <p class="about__credit">Star data: HYG catalog v4.1 (CC BY-SA 4.0). Constellation lines: d3-celestial (BSD).</p>
               </div>
             </details>
@@ -89,6 +90,16 @@
       <footer class="hud__bar hud__bar--bottom">
         <div class="hud__credit-wrap">
           <span class="hud__credit">built by <a href="https://alextong.me/?utm_source=github&amp;utm_medium=bio&amp;utm_campaign=evergreen&amp;utm_content=footer" target="_blank" rel="noopener">alex tong</a></span>
+        </div>
+        <div class="time" role="group" aria-label="Time">
+          <button class="time__btn" id="time-play" type="button" aria-pressed="false">Play</button>
+          <span class="time__date" id="time-date"></span>
+          <select class="time__rate" id="time-rate" aria-label="Speed">
+            <option value="1">1 day/s</option>
+            <option value="7" selected>1 week/s</option>
+            <option value="30">1 month/s</option>
+          </select>
+          <button class="time__btn" id="time-now" type="button">Now</button>
         </div>
         <div class="hud__social-links">
           <a href="https://alextong.me/?utm_source=github&amp;utm_medium=bio&amp;utm_campaign=evergreen&amp;utm_content=footer" target="_blank" rel="noopener" class="hud__social rhino-link" aria-label="alextong.me">

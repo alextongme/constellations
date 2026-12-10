@@ -19,7 +19,13 @@ const ELEMENTS = {
     -0.0012506, -0.00050991, 0.00193609, 1222.49362201, -0.41897216, -0.28867794],
   Uranus: [19.18916464, 0.04725744, 0.77263783, 313.23810451, 170.9542763, 74.01692503,
     -0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589],
+  Neptune: [30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574,
+    0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464, -0.00508664],
 };
+
+// The years the orbits above are good for.
+export const VALID_FROM = Date.UTC(1800, 0, 1);
+export const VALID_TO = Date.UTC(2050, 11, 31);
 
 // Brightness (Meeus, Astronomical Algorithms ch. 41): the magnitude at 1 AU
 // from both Sun and Earth, then 5 log10(r Δ), then a term for the phase angle
@@ -31,14 +37,15 @@ const MAGNITUDE = {
   Jupiter: (i) => -9.4 + 0.005 * i,
   Saturn: (i) => -8.88 + 0.044 * i,
   Uranus: () => -7.19,
+  Neptune: () => -6.87,
 };
 
 // Approximate B−V colour of each planet's reflected sunlight, so it is tinted
-// the same way as the stars: Mars orange, Uranus pale blue-white.
-const COLOUR_INDEX = { Mercury: 0.93, Venus: 0.82, Mars: 1.36, Jupiter: 0.83, Saturn: 1.04, Uranus: 0.56 };
+// the same way as the stars: Mars orange, Neptune pale blue-white.
+const COLOUR_INDEX = { Mercury: 0.93, Venus: 0.82, Mars: 1.36, Jupiter: 0.83, Saturn: 1.04, Uranus: 0.56, Neptune: 0.41 };
 
-// The naked-eye planets, Uranus included at about magnitude 5.7. Neptune,
-// never brighter than about 7.8, is left out like the stars too faint to see.
+// All eight planets besides Earth. Neptune, about magnitude 7.8, is too faint
+// for the eye, unlike every star here, but is shown so the set is whole.
 export const PLANETS = Object.keys(MAGNITUDE);
 
 const RAD = Math.PI / 180;
@@ -75,6 +82,73 @@ function saturnRingTilt(lon, lat, T) {
   const i = (28.075216 - 0.012998 * T) * RAD;
   const node = (169.50847 + 1.394681 * T) * RAD;
   return Math.asin(Math.sin(i) * Math.cos(lat) * Math.sin(lon - node) - Math.cos(i) * Math.sin(lat));
+}
+
+const sin = Math.sin;
+const cos = Math.cos;
+
+// J2000 ecliptic to J2000 equatorial, the frame the stars are in.
+function eclipticToEquatorial([x, y, z]) {
+  return [x, cos(OBLIQUITY) * y - sin(OBLIQUITY) * z, sin(OBLIQUITY) * y + cos(OBLIQUITY) * z];
+}
+
+const unit = (v) => {
+  const len = Math.hypot(...v);
+  return v.map((c) => c / len);
+};
+
+// The Moon as seen from the centre of the Earth (Paul Schlyter's method: a
+// Kepler orbit plus the 17 largest perturbations from the Sun's pull), good
+// to a few arcminutes. From the Earth's surface it sits up to a degree off
+// that, depending on where you stand. Also the Sun's direction, which lights
+// it, the fraction of it lit and its width in degrees.
+export function moonOn(date) {
+  const d = date.getTime() / 86400000 + 2440587.5 - 2451543.5; // days from 1999 Dec 31, 0h
+  const N = (125.1228 - 0.0529538083 * d) * RAD;
+  const i = 5.1454 * RAD;
+  const w = (318.0634 + 0.1643573223 * d) * RAD;
+  const e = 0.0549;
+  const M = (115.3654 + 13.0649929509 * d) * RAD;
+  let E = M + e * sin(M);
+  for (let k = 0; k < 8; k++) E -= (E - e * sin(E) - M) / (1 - e * cos(E));
+  const xv = 60.2666 * (cos(E) - e);
+  const yv = 60.2666 * Math.sqrt(1 - e * e) * sin(E);
+  const v = Math.atan2(yv, xv);
+  const r = Math.hypot(xv, yv);
+  const xh = r * (cos(N) * cos(v + w) - sin(N) * sin(v + w) * cos(i));
+  const yh = r * (sin(N) * cos(v + w) + cos(N) * sin(v + w) * cos(i));
+  const zh = r * sin(v + w) * sin(i);
+
+  const Ms = (356.047 + 0.9856002585 * d) * RAD;
+  const Ls = Ms + (282.9404 + 4.70935e-5 * d) * RAD;
+  const Lm = M + w + N;
+  const D = Lm - Ls;
+  const F = Lm - N;
+  const lon = Math.atan2(yh, xh) + RAD * (
+    -1.274 * sin(M - 2 * D) + 0.658 * sin(2 * D) - 0.186 * sin(Ms) - 0.059 * sin(2 * M - 2 * D)
+    - 0.057 * sin(M - 2 * D + Ms) + 0.053 * sin(M + 2 * D) + 0.046 * sin(2 * D - Ms) + 0.041 * sin(M - Ms)
+    - 0.035 * sin(D) - 0.031 * sin(M + Ms) - 0.015 * sin(2 * F - 2 * D) + 0.011 * sin(M - 4 * D)
+    - 3.82394e-5 * d); // the last term undoes precession: of date back to J2000
+  const lat = Math.atan2(zh, Math.hypot(xh, yh)) + RAD * (
+    -0.173 * sin(F - 2 * D) - 0.055 * sin(M - F - 2 * D) - 0.046 * sin(M + F - 2 * D)
+    + 0.033 * sin(F + 2 * D) + 0.017 * sin(2 * M + F));
+  const earthRadii = r - 0.58 * cos(M - 2 * D) - 0.46 * cos(2 * D);
+
+  const eq = eclipticToEquatorial([cos(lat) * cos(lon), cos(lat) * sin(lon), sin(lat)]);
+  const earth = heliocentric('Earth', julianCenturies(date));
+  const sunEq = unit(eclipticToEquatorial(earth.map((c) => -c)));
+  // Phase angle at the Moon, from its angle to the Sun seen from Earth.
+  const sunRadii = Math.hypot(...earth) * 23454.8;
+  const elongation = Math.acos(Math.max(-1, Math.min(1, eq[0] * sunEq[0] + eq[1] * sunEq[1] + eq[2] * sunEq[2])));
+  const phase = Math.atan2(sunRadii * sin(elongation), earthRadii - sunRadii * cos(elongation));
+  return {
+    eq,
+    sunEq,
+    ra: ((Math.atan2(eq[1], eq[0]) / RAD) + 360) % 360,
+    dec: Math.asin(eq[2]) / RAD,
+    lit: (1 + cos(phase)) / 2,
+    widthDeg: (2 * Math.asin(1737.4 / (earthRadii * 6378.14))) / RAD,
+  };
 }
 
 // Each planet as seen from Earth on the date: a unit vector in J2000

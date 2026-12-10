@@ -5,7 +5,7 @@ import {
   EQ_TO_GAL, MAG, ABSMAG, CI, NO_DIST, SPACE_SCALE,
   equatorialToScene, starColor, starPositions, unitFromRaDec, SKY_RADIUS,
 } from './sky.js';
-import { planetsOn } from './planets.js';
+import { PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn } from './planets.js';
 
 // In the sky view the camera sits beside the Sun and its distance from it is
 // the zoom: closer means a narrower field of view. The stars are 1000 units
@@ -15,6 +15,10 @@ const SPACE_DIST = { min: 40, max: 9000, start: 2600 };
 const SPACE_FOV = 60;
 const MODE_MS = 2600;
 const TURN_MS = 1200;
+const DAY_MS = 86400000;
+const TRAIL_DAYS = 90; // each planet's trail: where it was over this many days
+const TRAIL_STEPS = 60;
+const MOON_MIN_PX = 10; // the Moon's true width is about 7px fully zoomed out
 
 function skyFov(distance) {
   const t = Math.log(distance / SKY_DIST.min) / Math.log(SKY_DIST.max / SKY_DIST.min);
@@ -102,6 +106,36 @@ const lineFragment = /* glsl */ `
   }
 `;
 
+const moonVertex = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    vUv = uv;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+// The Moon: a disc facing the camera, shaded as a sphere lit from the Sun's
+// direction, so its phase comes out right by itself. Lommel-Seeliger
+// shading, the law for dusty ground like the Moon's, makes the full Moon
+// evenly bright rather than shaded like a ball.
+const moonFragment = /* glsl */ `
+  uniform vec3 uSun; // the Sun's direction, in the disc's own axes
+  uniform float uFade;
+  varying vec2 vUv;
+
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float r = length(p);
+    float edge = 1.0 - smoothstep(1.0 - 1.5 * fwidth(r), 1.0, r);
+    if (edge <= 0.0) discard;
+    vec3 n = vec3(p, sqrt(max(0.0, 1.0 - r * r)));
+    float mu0 = max(dot(n, uSun), 0.0);
+    float lit = clamp(2.0 * mu0 / (mu0 + n.z + 0.001), 0.0, 1.0);
+    vec3 colour = mix(vec3(0.03, 0.035, 0.05), vec3(0.95, 0.93, 0.88), lit);
+    gl_FragColor = vec4(colour, edge * uFade);
+  }
+`;
+
 const g = EQ_TO_GAL.map((row) => `vec3(${row.map((n) => n.toFixed(10)).join(', ')})`);
 const milkyWayVertex = /* glsl */ `
   varying vec3 vDir;
@@ -159,7 +193,7 @@ const milkyWayFragment = /* glsl */ `
   }
 `;
 
-export function createScene(container, labelLayer, sky, { onSelect } = {}) {
+export function createScene(container, labelLayer, sky, { onSelect, onTime } = {}) {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(skyFov(SKY_DIST.start), window.innerWidth / window.innerHeight, 0.05, 80000);
@@ -212,22 +246,107 @@ export function createScene(container, labelLayer, sky, { onSelect } = {}) {
   stars.frustumCulled = false;
   scene.add(stars);
 
-  // ── Planets, where they are now. They share the stars' shader. In 3D they
-  // collapse onto the Sun, since their orbits are far too small to see at
-  // that scale, and fade out the way stars with no distance do. ──
-  const planets = planetsOn(new Date());
+  // ── Planets and the Moon, at the time shown: now, until time is played.
+  // Planets share the stars' shader. In 3D they collapse onto the Sun, since
+  // their orbits are far too small to see at that scale, and fade out the
+  // way stars with no distance do. ──
+  const skyPoint = (eq) => equatorialToScene(eq).map((c) => c * SKY_RADIUS);
+  const n = PLANETS.length;
+  const planetColours = planetsOn(new Date()).map((p) => starColor(p.bv));
+  const planetSky = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
+  const planetMag = new THREE.BufferAttribute(new Float32Array(n), 1);
   const planetGeom = new THREE.BufferGeometry();
-  const planetSky = new Float32Array(planets.flatMap((p) => equatorialToScene(p.eq).map((c) => c * SKY_RADIUS)));
-  planetGeom.setAttribute('position', new THREE.BufferAttribute(planetSky, 3));
-  planetGeom.setAttribute('aSky', new THREE.BufferAttribute(planetSky, 3));
-  planetGeom.setAttribute('aSpace', new THREE.BufferAttribute(new Float32Array(planets.length * 3), 3));
-  planetGeom.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array(planets.flatMap((p) => starColor(p.bv))), 3));
-  planetGeom.setAttribute('aMag', new THREE.BufferAttribute(new Float32Array(planets.map((p) => p.mag)), 1));
-  planetGeom.setAttribute('aAbsMag', new THREE.BufferAttribute(new Float32Array(planets.length), 1));
-  planetGeom.setAttribute('aKnown', new THREE.BufferAttribute(new Float32Array(planets.length), 1));
+  planetGeom.setAttribute('position', planetSky);
+  planetGeom.setAttribute('aSky', planetSky);
+  planetGeom.setAttribute('aSpace', new THREE.BufferAttribute(new Float32Array(n * 3), 3));
+  planetGeom.setAttribute('aColor', new THREE.BufferAttribute(new Float32Array(planetColours.flat()), 3));
+  planetGeom.setAttribute('aMag', planetMag);
+  planetGeom.setAttribute('aAbsMag', new THREE.BufferAttribute(new Float32Array(n), 1));
+  planetGeom.setAttribute('aKnown', new THREE.BufferAttribute(new Float32Array(n), 1));
   const planetPoints = new THREE.Points(planetGeom, stars.material);
   planetPoints.frustumCulled = false;
   scene.add(planetPoints);
+
+  // Trails: where each planet was over the last TRAIL_DAYS, fading with age,
+  // so the movement shows even with time stopped, loops included.
+  const trailPos = new THREE.BufferAttribute(new Float32Array(n * TRAIL_STEPS * 6), 3);
+  const trailCol = new Float32Array(n * TRAIL_STEPS * 8);
+  for (let p = 0; p < n; p++) {
+    for (let s = 0; s < TRAIL_STEPS; s++) {
+      for (let end = 0; end < 2; end++) {
+        const v = (p * TRAIL_STEPS + s) * 2 + end;
+        trailCol.set([...planetColours[p], 0.4 * ((s + end) / TRAIL_STEPS) ** 1.5], v * 4);
+      }
+    }
+  }
+  const trailGeom = new THREE.BufferGeometry();
+  trailGeom.setAttribute('position', trailPos);
+  trailGeom.setAttribute('color', new THREE.BufferAttribute(trailCol, 4));
+  const trails = new THREE.LineSegments(trailGeom, new THREE.LineBasicMaterial({
+    vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  }));
+  trails.frustumCulled = false;
+  scene.add(trails);
+
+  const moonUniforms = { uSun: { value: new THREE.Vector3() }, uFade: { value: 1 } };
+  const moon = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+    uniforms: moonUniforms,
+    vertexShader: moonVertex,
+    fragmentShader: moonFragment,
+    transparent: true,
+    depthWrite: false,
+  }));
+  moon.renderOrder = 1; // after the stars, so it hides the ones behind it
+  moon.frustumCulled = false;
+  scene.add(moon);
+  const moonSky = new THREE.Vector3();
+  const sunDir = new THREE.Vector3();
+  let moonWidth = 0;
+  let moonPx = 0;
+
+  const bodyLabel = (name) => {
+    const el = document.createElement('span');
+    el.className = 'label label--planet';
+    el.textContent = name;
+    labelLayer.appendChild(el);
+    return { el, at: new THREE.Vector3() };
+  };
+  const planetLabels = PLANETS.map(bodyLabel);
+  const moonLabel = bodyLabel('Moon');
+
+  let time = 0;
+  function setTime(ms) {
+    time = Math.min(VALID_TO, Math.max(VALID_FROM, ms));
+    planetsOn(new Date(time)).forEach((p, i) => {
+      const at = skyPoint(p.eq);
+      planetSky.array.set(at, i * 3);
+      planetMag.array[i] = p.mag;
+      planetLabels[i].at.fromArray(at);
+    });
+    planetSky.needsUpdate = true;
+    planetMag.needsUpdate = true;
+
+    let prev = null;
+    for (let s = 0; s <= TRAIL_STEPS; s++) {
+      const then = planetsOn(new Date(time - TRAIL_DAYS * DAY_MS * (1 - s / TRAIL_STEPS))).map((p) => skyPoint(p.eq));
+      if (prev) {
+        for (let p = 0; p < n; p++) {
+          const v = (p * TRAIL_STEPS + s - 1) * 2;
+          trailPos.array.set(prev[p], v * 3);
+          trailPos.array.set(then[p], v * 3 + 3);
+        }
+      }
+      prev = then;
+    }
+    trailPos.needsUpdate = true;
+
+    const m = moonOn(new Date(time));
+    moonSky.fromArray(skyPoint(m.eq));
+    moonLabel.at.copy(moonSky);
+    sunDir.fromArray(equatorialToScene(m.sunEq));
+    moonWidth = THREE.MathUtils.degToRad(m.widthDeg);
+  }
+  setTime(Date.now());
 
   // ── Constellation figures ──
   const at = (arr, i) => [arr[i * 3], arr[i * 3 + 1], arr[i * 3 + 2]];
@@ -319,13 +438,6 @@ export function createScene(container, labelLayer, sky, { onSelect } = {}) {
   sunLabel.className = 'label label--sun';
   sunLabel.textContent = 'Sun · you are here';
   labelLayer.appendChild(sunLabel);
-  const planetLabels = planets.map((p, i) => {
-    const el = document.createElement('span');
-    el.className = 'label label--planet';
-    el.textContent = p.name;
-    labelLayer.appendChild(el);
-    return { el, at: toVec3(at(planetSky, i)) };
-  });
 
   // ── Camera and controls ──
   const controls = new OrbitControls(camera, renderer.domElement);
@@ -546,12 +658,13 @@ export function createScene(container, labelLayer, sky, { onSelect } = {}) {
       el.style.opacity = String(show);
       el.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(-50%, -50%)`;
     });
-    for (const { el, at: p } of planetLabels) {
+    for (const { el, at: p } of [...planetLabels, moonLabel]) {
       v.copy(p).applyMatrix4(camera.matrixWorldInverse);
       if (mix > 0.98 || v.z >= 0) { el.style.opacity = '0'; continue; }
       v.applyMatrix4(camera.projectionMatrix);
+      const gap = el === moonLabel.el ? moonPx / 2 + 6 : 12;
       el.style.opacity = String(1 - mix);
-      el.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(12px, -50%)`;
+      el.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(${gap}px, -50%)`;
     }
     v.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
     if (mix < 0.5 || v.z >= 0) {
@@ -563,8 +676,36 @@ export function createScene(container, labelLayer, sky, { onSelect } = {}) {
     }
   }
 
+  // ── Time: stopped at now until played, in days of sky per second ──
+  let playing = false;
+  let rate = 7;
+  let lastFrame = performance.now();
+
+  // The Moon faces the camera at its true width, or MOON_MIN_PX if that is smaller.
+  const turnBack = new THREE.Quaternion();
+  function placeMoon() {
+    const mix = starUniforms.uMix.value;
+    moon.visible = mix < 0.98;
+    moon.position.copy(moonSky).multiplyScalar(1 - mix);
+    moon.lookAt(camera.position);
+    const d = camera.position.distanceTo(moon.position);
+    const perPixel = (2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / size.h;
+    const width = Math.max(d * moonWidth, MOON_MIN_PX * perPixel);
+    moon.scale.set(width, width, 1);
+    moonPx = width / perPixel;
+    moonUniforms.uSun.value.copy(sunDir).applyQuaternion(turnBack.copy(moon.quaternion).invert());
+    moonUniforms.uFade.value = 1 - mix;
+  }
+
   function frame(now) {
     requestAnimationFrame(frame);
+    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    lastFrame = now;
+    if (playing) {
+      setTime(time + dt * rate * DAY_MS);
+      if (time >= VALID_TO) playing = false;
+      if (onTime) onTime(time, playing);
+    }
     if (tween) {
       stepTween(now);
     } else {
@@ -579,6 +720,9 @@ export function createScene(container, labelLayer, sky, { onSelect } = {}) {
     // The Milky Way and the figures fade a little in 3D, where the stars are the subject.
     milkyWay.material.uniforms.uStrength.value = 0.2 - 0.08 * starUniforms.uMix.value;
     allLines.material.uniforms.uOpacity.value = 0.13 - 0.06 * starUniforms.uMix.value;
+    // Trails sit on the sky sphere, which means nothing in 3D: gone by halfway.
+    trails.material.opacity = Math.max(0, 1 - 2 * starUniforms.uMix.value);
+    trails.visible = trails.material.opacity > 0;
 
     if (selected >= 0) {
       const segments = figures[selected].pairs.length;
@@ -595,6 +739,7 @@ export function createScene(container, labelLayer, sky, { onSelect } = {}) {
     }
 
     camera.updateMatrixWorld();
+    placeMoon();
     placeLabels();
     renderer.render(scene, camera);
   }
@@ -614,5 +759,16 @@ export function createScene(container, labelLayer, sky, { onSelect } = {}) {
     setMode,
     setInset,
     get mode() { return mode; },
+    get time() { return time; },
+    get playing() { return playing; },
+    play(on) {
+      playing = on && time < VALID_TO;
+      if (onTime) onTime(time, playing);
+    },
+    setRate(days) { rate = days; },
+    resetTime() {
+      setTime(Date.now());
+      if (onTime) onTime(time, playing);
+    },
   };
 }

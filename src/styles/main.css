@@ -409,6 +409,44 @@ kbd {
 /* Mouse wording by default, touch wording on touch screens */
 .for-touch { display: none; }
 
+/* ── Time control: one bordered strip, like the Sky / 3D switch ── */
+.time {
+  display: flex;
+  align-items: stretch;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--panel);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+}
+
+.time > * + * { border-left: 1px solid var(--line); }
+
+.time__btn {
+  padding: 8px 14px;
+  text-transform: uppercase;
+  color: var(--dim);
+  transition: color 0.2s;
+}
+
+.time__btn[aria-pressed='true'] { color: var(--amber); }
+
+.time__date {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 13ch;
+  padding: 0 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.time__rate {
+  padding: 0 10px;
+  color: var(--dim);
+  background: var(--void);
+  transition: color 0.2s;
+}
+
 /* ── Footer ── */
 .hud__credit {
   font-size: 11px;
@@ -447,6 +485,8 @@ kbd {
 .hud__credit a:focus-visible { border-color: var(--starlight); }
 .brief__close:focus-visible,
 .mode__btn:focus-visible,
+.time__btn:focus-visible,
+.time__rate:focus-visible,
 .hud__social:focus-visible,
 .about summary:focus-visible .about__sign { color: var(--starlight); }
 
@@ -456,6 +496,8 @@ kbd {
   .hud__credit a:hover { border-color: var(--starlight); }
   .brief__close:hover,
   .mode__btn:hover,
+  .time__btn:hover,
+  .time__rate:hover,
   .hud__social:hover,
   .about summary:hover .about__sign { color: var(--starlight); }
   .rhino-link:hover path { fill: var(--starlight); }
@@ -475,7 +517,7 @@ kbd {
   .for-touch { display: inline-block; }
 
   .brief__close { width: 40px; height: 40px; top: 4px; right: 4px; }
-  .hud__btn, .mode__btn { min-height: 40px; }
+  .hud__btn, .mode__btn, .time__btn, .time__rate { min-height: 40px; }
 
   .hud__social {
     align-items: center;
@@ -516,8 +558,11 @@ kbd {
   .brief__title { font-size: 20px; margin-bottom: 12px; padding-right: 32px; }
   .brief__row { padding: 7px 0; }
 
-  .hud__bar--bottom { padding-top: 8px; }
+  .hud__bar--bottom { padding-top: 8px; flex-wrap: wrap; row-gap: 8px; }
   .hud__credit-wrap { display: none; }
+  .time { order: -1; flex: 1 1 100%; }
+  .time__date { flex: 1; }
+  .hud__social-links { margin-left: auto; }
 }
 
 /* ── Short screens (phone landscape): compact bars and panel ── */

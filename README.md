@@ -1,5 +1,7 @@
 # constellations
 
+[![CI](https://github.com/alextongme/constellations/actions/workflows/ci.yml/badge.svg)](https://github.com/alextongme/constellations/actions/workflows/ci.yml)
+
 An interactive 3D space visualization built with Three.js. Explore stars, planets, and asteroids in your browser.
 
 **[Live Demo](https://alextongme.github.io/constellations/)**
@@ -33,6 +35,14 @@ npm run dev
 npm run build
 npm run preview
 ```
+
+## Tests
+
+```bash
+npm test
+```
+
+15 tests on Node's built-in test runner, no extra dependencies. They cover the star-placement math, check that every 3D model and texture the scene uses exists and is loaded once, and check that `index.html` has every element the scripts look up. CI runs them and the build on each push.
 
 ## Architecture
 

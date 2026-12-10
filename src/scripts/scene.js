@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 
-const modelPaths = {
+export const modelPaths = {
   earthPlanet: new URL('../models/earth-planet.glb', import.meta.url).href,
   firePlanet: new URL('../models/fire-planet.glb', import.meta.url).href,
   asteroidMoon: new URL('../models/asteroid-moon.glb', import.meta.url).href,
@@ -275,6 +275,6 @@ export function createScene(container) {
   });
 }
 
-function randomRange(spread) {
+export function randomRange(spread) {
   return (Math.random() - 0.5) * 2 * spread;
 }

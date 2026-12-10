@@ -474,6 +474,19 @@ a { color: inherit; text-decoration: none; }
   opacity: 1;
 }
 
+/* Rhino home link: on hover it changes colour and grazes (the head dips,
+   chews twice and comes back up, the same move as on alextong.me). The graze
+   is the <animate> inside the path, started from JS on mouse hover only and
+   skipped for reduced motion. The colour also shows on keyboard focus. */
+.rhino-link svg { transition: opacity 0.2s, filter 0.3s ease; }
+.rhino-link path { transition: fill 0.3s ease; }
+.rhino-link:focus-visible path { fill: var(--col-text); }
+.rhino-link:focus-visible svg { opacity: 1; filter: drop-shadow(0 0 5px rgba(120, 140, 255, 0.9)); }
+@media (hover: hover) and (pointer: fine) {
+  .rhino-link:hover path { fill: var(--col-text); }
+  .rhino-link:hover svg { opacity: 1; filter: drop-shadow(0 0 5px rgba(120, 140, 255, 0.9)); }
+}
+
 /* ── Touch screens: hold-to-fly buttons, touch copy, 40px tap targets ── */
 .hud__fly,
 .hud__controls--touch { display: none; }

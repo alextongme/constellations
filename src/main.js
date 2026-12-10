@@ -19,3 +19,16 @@ if (dismissBtn && showBtn && hudCenter) {
     showBtn.style.display = 'none';
   });
 }
+
+// Rhino home link: a mouse moving onto it starts the graze <animate> in its path.
+// Touch and reduced motion get the colour change only.
+document.addEventListener('pointerover', function (event) {
+  var link = event.target.closest && event.target.closest('.rhino-link');
+  if (!link || event.pointerType !== 'mouse' || link.contains(event.relatedTarget)) return;
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  var graze = link.querySelector('animate');
+  var now = Date.now();
+  if (!graze || !graze.beginElement || now - (link.grazedAt || 0) < 1600) return;
+  link.grazedAt = now;
+  graze.beginElement();
+});

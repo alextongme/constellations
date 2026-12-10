@@ -11,8 +11,8 @@ An interactive 3D space visualization built with Three.js. Explore stars, planet
 ## Features
 
 - Full-viewport 3D scene with 1000+ stars, textured planets, and drifting asteroids
-- Orbit controls — drag to rotate, scroll to zoom
-- Fly through the scene with WASD or the arrow keys, with a speed slider in the corner
+- Orbit controls — drag to rotate, scroll or pinch to zoom
+- Fly through the scene with WASD or the arrow keys, or hold the on-screen ▲ ▼ buttons on a phone or tablet, with a speed slider in the corner
 - Observatory-style HUD overlay with live camera coordinates
 - Auto-deploys via GitHub Actions
 

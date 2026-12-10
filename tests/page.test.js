@@ -18,7 +18,7 @@ describe('index.html and the scripts agree', () => {
   it('has an element for every id the scripts look up', () => {
     let lookups = 0;
     for (const [file, source] of Object.entries(sources)) {
-      for (const [, id] of source.matchAll(/getElementById\('([^']+)'\)/g)) {
+      for (const [, id] of source.matchAll(/(?:getElementById|\$)\('([^']+)'\)/g)) {
         lookups += 1;
         assert.ok(htmlIds.includes(id), `${file} looks up #${id}, which index.html does not have`);
       }
@@ -28,19 +28,5 @@ describe('index.html and the scripts agree', () => {
 
   it('uses each id once', () => {
     assert.deepEqual(htmlIds, [...new Set(htmlIds)]);
-  });
-
-  it('starts the speed slider at the default fly speed', () => {
-    const slider = html.match(/<input[^>]*id="speed-slider"[^>]*>/)?.[0];
-    assert.ok(slider, 'speed slider not found in index.html');
-    const attr = (name) => Number(slider.match(new RegExp(`\\s${name}="([^"]+)"`))?.[1]);
-
-    const defaultSpeed = Number(sources['src/scripts/scene.js'].match(/let flySpeed = ([\d.]+);/)?.[1]);
-    assert.ok(defaultSpeed > 0, 'default flySpeed not found in scene.js');
-
-    // scene.js reads the slider as value / 100.
-    assert.equal(attr('value') / 100, defaultSpeed);
-    assert.ok(attr('min') > 0, 'a minimum of 0 would stop the camera');
-    assert.ok(attr('min') <= attr('value') && attr('value') <= attr('max'));
   });
 });

@@ -2,31 +2,68 @@
 
 [![CI](https://github.com/alextongme/constellations/actions/workflows/ci.yml/badge.svg)](https://github.com/alextongme/constellations/actions/workflows/ci.yml)
 
-An interactive 3D space visualization built with Three.js. Explore stars, planets, and asteroids in your browser.
+The real night sky in your browser: the 8,724 stars you can see with your own eyes, each at its measured position, joined into the 88 official constellations, over the Milky Way. Press **3D** and every star moves out to its true distance, so you can watch the constellations fall apart. Built with Three.js.
 
 **[Live Demo](https://alextongme.github.io/constellations/)**
 
-![The constellations scene: textured planets, asteroids and a star field, with camera coordinates in the corner](./src/images/constellations.png)
+![Orion picked in the sky view: its figure drawn in amber, with a card giving its 23 stars, its brightest star Rigel and its distances of 26 to 1,977 light-years](./src/images/constellations.png)
 
 ## Features
 
-- Full-viewport 3D scene with 1000+ stars, textured planets, and drifting asteroids
-- Orbit controls — drag to rotate, scroll or pinch to zoom
-- Fly through the scene with WASD or the arrow keys, or hold the on-screen ▲ ▼ buttons on a phone or tablet, with a speed slider in the corner
-- Observatory-style HUD overlay with live camera coordinates
-- Auto-deploys via GitHub Actions
+- **The sky from Earth.** Drag to look around, scroll or pinch to zoom, or use the arrow keys.
+- **Pick a constellation** by tapping its lines or choosing it from the list. Its card gives the number of stars in the figure, the brightest one, and how far away they are.
+- **3D.** Every star flies out to its measured distance, the figure turns side-on, and the flat shape comes apart. The Sun is labelled, so you can see where Earth's view comes from.
+- **The same on a phone.** Touch wording, 40px tap targets, and the panel becomes a sheet at the bottom with the view centred in the sky above it.
+- **Reduced motion** is respected: no camera flights, and figures appear at once instead of drawing themselves.
+
+## How accurate is it?
+
+The stars are real. The constellation figures are a convention. The Milky Way is a model.
+
+| Part | Real or modelled | Where it comes from |
+|------|------------------|---------------------|
+| Which stars | Real | Every star in the HYG catalog brighter than magnitude 6.5, about the faintest a person sees on a dark night |
+| Positions | Real, measured | HYG v4.1, from ESA's Hipparcos satellite (1989–1993) for nearly all these stars |
+| Distances | Real, measured by parallax | The same. Far stars have wide error bars, and 10 stars with no usable parallax stay in the sky view but fade out in 3D |
+| Colours | Real, converted | Each star's measured B−V colour index, turned into a surface temperature (Ballesteros 2012) and then a blackbody colour |
+| Brightness | Real, with an exposure boost in 3D | Apparent magnitude in the sky view. In 3D, m = M + 5 log₁₀(d / 10 pc) from where the camera is, plus 4 magnitudes of exposure so distant stars still show; their order is unchanged |
+| Constellations | Official list, common drawing | The 88 IAU constellations. The IAU fixes their names and boundaries, not stick figures; the lines are d3-celestial's, matched to catalog stars |
+| Milky Way band | Modelled | Drawn by a shader in galactic coordinates, so it runs where the real band does, widens toward the centre in Sagittarius and is split by the Great Rift. It is not a photograph |
+| Not shown | | The Sun, Moon and planets (they move), and the stars too faint to see |
+
+Some numbers from the data: the nearest star is Alpha Centauri at 4.3 light-years, half the stars are farther than about 395, and the farthest is about 3,200, all within our own corner of a galaxy 100,000 light-years across. Orion's stars run from 26 to 1,977 light-years away.
+
+## Data and licences
+
+- **Stars:** [HYG Database v4.1](https://github.com/astronexus/HYG-Database) by David Nash, CC BY-SA 4.0.
+- **Constellation lines and labels:** [d3-celestial](https://github.com/ofrohn/d3-celestial) by Olaf Frohn, BSD-3-Clause.
+- `src/data/sky.json` is derived from HYG, so it is shared under **CC BY-SA 4.0**. The code is MIT. Full notices: [src/data/NOTICE.md](./src/data/NOTICE.md).
+
+### Rebuilding the data
+
+Only needed when the catalogs change; the app reads the committed `sky.json`.
+
+```bash
+mkdir -p /tmp/skydata && cd /tmp/skydata
+curl -LO https://raw.githubusercontent.com/astronexus/HYG-Database/main/hyg/CURRENT/hygdata_v41.csv
+curl -LO https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/constellations.json
+curl -LO https://raw.githubusercontent.com/ofrohn/d3-celestial/master/data/constellations.lines.json
+cd - && node scripts/build-sky.mjs /tmp/skydata
+```
+
+It prints the star count, the number without a distance, and any line vertex it could not match to a star within half a degree (there should be none).
 
 ## Tech Stack
 
-- **Three.js** — 3D rendering, orbit controls, texture mapping
-- **Vite** — build tooling, dev server, asset pipeline
-- **GitHub Pages** — hosting via Actions CI/CD
-- Vanilla JS, CSS custom properties, no framework
+- **Three.js**: custom shaders for the stars, the figures and the Milky Way, so 8,724 stars draw in one call
+- **Vite**: dev server and build
+- **GitHub Pages**: hosting, deployed by GitHub Actions
+- Vanilla JS and CSS, no framework
 
 ## Development
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
@@ -43,12 +80,12 @@ npm run preview
 npm test
 ```
 
-15 tests on Node's built-in test runner, no extra dependencies. They cover the star-placement math, check that every 3D model and texture the scene uses exists and is loaded once, and check that `index.html` has every element the scripts look up. CI runs them and the build on each push.
+16 tests on Node's built-in test runner, no extra dependencies. They check the data (88 constellations, every line points at a real star, only naked-eye stars), the numbers the page quotes (Orion, Alpha Centauri, the farthest and median distances), the sky maths (the galactic centre lands at longitude 0 and latitude 0, star colours stay in range), that `index.html` has every element the scripts look up, and that the link-preview image gets a full address in the build. CI runs them and the build on each push.
 
 ## Architecture
 
-See [REVAMP.md](./REVAMP.md) for detailed architecture decisions and technical tradeoffs from the project revamp.
+See [REVAMP.md](./REVAMP.md) for the architecture decisions and tradeoffs.
 
 ## License
 
-[MIT](./LICENSE)
+Code: [MIT](./LICENSE). Star data (`src/data/sky.json`): CC BY-SA 4.0, see [src/data/NOTICE.md](./src/data/NOTICE.md).

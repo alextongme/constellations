@@ -1,24 +1,94 @@
 import './styles/main.css';
+import sky from './data/sky.json';
 import { createScene } from './scripts/scene.js';
+import { constellationFacts } from './scripts/sky.js';
 
-const container = document.getElementById('scene-container');
-createScene(container);
+const $ = (id) => document.getElementById(id);
+const number = (n) => Math.round(n).toLocaleString('en-US');
 
-// Toggle hero overlay
-const dismissBtn = document.getElementById('hud-dismiss');
-const showBtn = document.getElementById('hud-show');
-const hudCenter = document.getElementById('hud-center');
+const starCount = number(sky.stars.length);
+$('star-count').textContent = starCount;
+for (const el of document.querySelectorAll('.js-star-count')) el.textContent = starCount;
 
-if (dismissBtn && showBtn && hudCenter) {
-  dismissBtn.addEventListener('click', () => {
-    hudCenter.classList.add('hidden');
-    showBtn.style.display = 'flex';
-  });
-  showBtn.addEventListener('click', () => {
-    hudCenter.classList.remove('hidden');
-    showBtn.style.display = 'none';
-  });
+// The list, alphabetical, for people who would rather pick than tap.
+const order = sky.constellations.map((c, i) => [c.name, i]).sort(([a], [b]) => a.localeCompare(b));
+for (const [name, i] of order) $('pick').add(new Option(name, String(i)));
+
+const view = createScene($('scene-container'), $('labels'), sky, { onSelect: show });
+
+function show(index) {
+  const panel = $('brief');
+  if (panel.hidden) togglePanel(true);
+  $('intro').hidden = index >= 0;
+  $('detail').hidden = index < 0;
+  $('pick').value = index >= 0 ? String(index) : '';
+  if (index < 0) return;
+
+  const c = sky.constellations[index];
+  const facts = constellationFacts(sky, c);
+  $('detail-abbr').textContent = c.id.toUpperCase();
+  $('detail-name').textContent = c.name;
+  $('detail-stars').textContent = String(facts.starCount);
+  $('detail-brightest').textContent = `${facts.brightest.name || 'unnamed'} · magnitude ${facts.brightest.mag.toFixed(1)}`;
+  $('detail-distance').textContent = `${number(facts.nearestLy)}–${number(facts.farthestLy)} light-years`;
+  $('detail-note').textContent =
+    `From Earth these stars make one flat shape. In space they are ${number(facts.nearestLy)} to ${number(facts.farthestLy)} light-years away, so from anywhere else the shape falls apart.`;
+  updateModeButton();
 }
+
+function updateModeButton() {
+  $('detail-mode').textContent = view.mode === 'sky' ? 'See it in 3D' : 'Back to the sky';
+}
+
+function setMode(mode) {
+  view.setMode(mode);
+  $('mode-sky').setAttribute('aria-pressed', String(mode === 'sky'));
+  $('mode-3d').setAttribute('aria-pressed', String(mode === '3d'));
+  updateModeButton();
+}
+
+$('mode-sky').addEventListener('click', () => setMode('sky'));
+$('mode-3d').addEventListener('click', () => setMode('3d'));
+$('detail-mode').addEventListener('click', () => setMode(view.mode === 'sky' ? '3d' : 'sky'));
+
+$('pick').addEventListener('change', (e) => {
+  const index = e.target.value === '' ? -1 : Number(e.target.value);
+  view.select(index);
+  show(index);
+});
+
+$('detail-back').addEventListener('click', () => {
+  view.select(-1);
+  show(-1);
+  $('pick').focus();
+});
+
+// Hide and show the panel. Focus moves to whichever button is left, so a
+// keyboard user is never stranded on a button that just disappeared.
+function togglePanel(open) {
+  $('brief').hidden = !open;
+  $('brief-open').hidden = open;
+}
+$('brief-close').addEventListener('click', () => {
+  togglePanel(false);
+  $('brief-open').focus();
+});
+$('brief-open').addEventListener('click', () => {
+  togglePanel(true);
+  $('brief-close').focus();
+});
+
+// Keep the view centred in the sky the panel leaves open: beside it on wide
+// screens, above it where it is a sheet along the bottom.
+function updateInset() {
+  const panel = $('brief');
+  if (panel.hidden) return view.setInset(0, 0);
+  const r = panel.getBoundingClientRect();
+  const sheet = r.width > window.innerWidth * 0.6;
+  view.setInset(sheet ? 0 : r.right, sheet ? window.innerHeight - r.top : 0);
+}
+new ResizeObserver(updateInset).observe($('brief'));
+window.addEventListener('resize', updateInset);
 
 // Rhino home link: a mouse moving onto it starts the graze <animate> in its path.
 // Touch and reduced motion get the colour change only.

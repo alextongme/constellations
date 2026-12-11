@@ -3,6 +3,7 @@ import sky from './data/sky.json';
 import { createScene } from './scripts/scene.js';
 import { constellationFacts, stripPosition } from './scripts/sky.js';
 import { PLANETS } from './scripts/planets.js';
+import { SPIN_SECONDS, bodyFacts } from './scripts/bodies.js';
 
 const $ = (id) => document.getElementById(id);
 const number = (n) => Math.round(n).toLocaleString('en-US');
@@ -11,8 +12,8 @@ const starCount = number(sky.stars.length);
 $('star-count').textContent = starCount;
 for (const el of document.querySelectorAll('.js-star-count')) el.textContent = starCount;
 
-// The list, for people who would rather pick than tap: the Moon and the
-// planets out from the Sun, then the constellations A to Z.
+// The list, for people who would rather pick than tap: the Sun, the Moon and
+// the planets out from the Sun, then the constellations A to Z.
 function group(label, options) {
   const el = document.createElement('optgroup');
   el.label = label;
@@ -21,11 +22,11 @@ function group(label, options) {
 }
 const order = sky.constellations.map((c, i) => [c.name, i]).sort(([a], [b]) => a.localeCompare(b));
 $('pick').append(
-  group('Moon and planets', ['Moon', ...PLANETS].map((name) => new Option(name, `body:${name}`))),
+  group('Sun, Moon and planets', ['Sun', 'Moon', ...PLANETS].map((name) => new Option(name, `body:${name}`))),
   group('Constellations', order.map(([name, i]) => new Option(name, String(i)))),
 );
 
-const view = createScene($('scene-container'), $('labels'), sky, { onSelect: show, onTime: showTime });
+const view = createScene($('scene-container'), $('labels'), sky, { onSelect: show, onTime: showTime, onBody: showBody });
 
 // The clock for the planets and the Moon. Called every frame while playing,
 // so the page is only touched when the text changes.
@@ -56,6 +57,7 @@ function show(index) {
   if (panel.hidden) togglePanel(true);
   $('intro').hidden = index >= 0;
   $('detail').hidden = index < 0;
+  $('body').hidden = true;
   $('pick').value = index >= 0 ? String(index) : '';
   if (index < 0) return;
 
@@ -85,15 +87,51 @@ function updateModeButton() {
   $('detail-mode').textContent = view.mode === 'sky' ? 'See it in 3D' : 'Back to the sky';
 }
 
-function syncMode() {
-  $('mode-sky').setAttribute('aria-pressed', String(view.mode === 'sky'));
-  $('mode-3d').setAttribute('aria-pressed', String(view.mode === '3d'));
+// The close-up card: the body's numbers, and what in the picture is real.
+const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+function showBody(name) {
+  if (!name) {
+    $('pick').value = '';
+    show(-1);
+    return;
+  }
+  if ($('brief').hidden) togglePanel(true);
+  const f = bodyFacts(name, view.time);
+  $('intro').hidden = true;
+  $('detail').hidden = true;
+  $('body').hidden = false;
+  $('body-kind').textContent = f.kind;
+  $('body-name').textContent = name;
+  $('body-day').textContent = f.day;
+  $('body-year-row').hidden = !f.year;
+  $('body-year').textContent = f.year ? `${f.year} around ${name === 'Moon' ? 'Earth' : 'the Sun'}` : '';
+  $('body-tilt').textContent = f.tilt;
+  $('body-width').textContent = f.width;
+  $('body-distance').textContent = f.distance;
+  const many = f.moons.length > 1;
+  const moons = f.moons.length === 0 ? ''
+    : ` ${f.moons.join(' and ')} ${many ? 'are' : 'is'} where ${many ? 'they really are' : 'it really is'} on this date, at the real distance. Zoom out to watch ${many ? 'them' : 'it'} go round.`;
+  const spin = reduceMotion.matches ? '' : `Spinning ${f.sped} times faster than real: one turn every ${SPIN_SECONDS} seconds.`;
+  $('body-note').textContent = `${spin}${moons} Drag to go round it. The surface is drawn; the shape, tilt and sunlight are real.`.trim();
+}
+
+$('body-back').addEventListener('click', () => {
+  view.leaveClose();
+  $('pick').focus();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && view.mode === 'close') view.leaveClose();
+});
+
+function syncMode(mode = view.mode) {
+  $('mode-sky').setAttribute('aria-pressed', String(mode !== '3d'));
+  $('mode-3d').setAttribute('aria-pressed', String(mode === '3d'));
   updateModeButton();
 }
 
 function setMode(mode) {
   view.setMode(mode);
-  syncMode();
+  syncMode(mode);
 }
 
 $('mode-sky').addEventListener('click', () => setMode('sky'));
@@ -107,8 +145,12 @@ $('pick').addEventListener('change', (e) => {
     return;
   }
   const index = e.target.value === '' ? -1 : Number(e.target.value);
-  view.select(index);
-  show(index);
+  const pick = () => {
+    view.select(index);
+    show(index);
+  };
+  if (view.mode === 'close') view.leaveClose(pick);
+  else pick();
 });
 
 $('detail-back').addEventListener('click', () => {
@@ -131,6 +173,16 @@ $('brief-open').addEventListener('click', () => {
   togglePanel(true);
   $('brief-close').focus();
 });
+
+// A trackpad pinch reaches the page as a wheel event with ctrlKey set (Safari
+// sends gesture events instead). The sky zooms on it, but only when the
+// pointer is on the sky and no move is under way; anywhere else the browser
+// zoomed the whole page and pushed the panel off screen. Keyboard page zoom
+// (Cmd and +) still works.
+window.addEventListener('wheel', (e) => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+for (const type of ['gesturestart', 'gesturechange']) {
+  document.addEventListener(type, (e) => e.preventDefault());
+}
 
 // Keep the view centred in the sky the panel leaves open: beside it on wide
 // screens, above it where it is a sheet along the bottom.

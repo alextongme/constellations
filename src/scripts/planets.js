@@ -148,7 +148,64 @@ export function moonOn(date) {
     dec: Math.asin(eq[2]) / RAD,
     lit: (1 + cos(phase)) / 2,
     widthDeg: (2 * Math.asin(1737.4 / (earthRadii * 6378.14))) / RAD,
+    km: earthRadii * 6378.14,
   };
+}
+
+const AU_KM = 149597870.7;
+const SUN_RADIUS_KM = 695700;
+
+// The Sun as seen from Earth: direction, RA and Dec, width and distance.
+export function sunOn(date) {
+  const earth = heliocentric('Earth', julianCenturies(date));
+  const eq = unit(eclipticToEquatorial(earth.map((c) => -c)));
+  const km = Math.hypot(...earth) * AU_KM;
+  return {
+    eq,
+    ra: ((Math.atan2(eq[1], eq[0]) / RAD) + 360) % 360,
+    dec: Math.asin(eq[2]) / RAD,
+    widthDeg: (2 * Math.asin(SUN_RADIUS_KM / km)) / RAD,
+    km,
+  };
+}
+
+// For the close-up: from the body, the direction to the Sun (which lights it)
+// and to the Earth (where the view starts), as unit vectors in J2000
+// equatorial axes, and its distance from Earth in km. The Sun has no light
+// direction, being the light.
+export function seenFrom(name, date) {
+  if (name === 'Sun') {
+    const s = sunOn(date);
+    return { sun: null, earth: s.eq.map((c) => -c), km: s.km };
+  }
+  if (name === 'Moon') {
+    const m = moonOn(date);
+    return { sun: m.sunEq, earth: m.eq.map((c) => -c), km: m.km };
+  }
+  const T = julianCenturies(date);
+  const earth = heliocentric('Earth', T);
+  const helio = heliocentric(name, T);
+  const toEarth = earth.map((c, k) => c - helio[k]);
+  return {
+    sun: unit(eclipticToEquatorial(helio.map((c) => -c))),
+    earth: unit(eclipticToEquatorial(toEarth)),
+    km: Math.hypot(...toEarth) * AU_KM,
+  };
+}
+
+// The pole of a body's orbit, J2000 equatorial: the ecliptic's for the Sun
+// and the Moon, so their tilts come out against Earth's orbit, as usually given.
+export function orbitPole(name) {
+  const el = ELEMENTS[name];
+  if (!el) return eclipticToEquatorial([0, 0, 1]);
+  const i = el[2] * RAD;
+  const node = el[5] * RAD;
+  return eclipticToEquatorial([Math.sin(i) * Math.sin(node), -Math.sin(i) * Math.cos(node), Math.cos(i)]);
+}
+
+// How long one orbit takes, in days, from Kepler's third law.
+export function orbitDays(name) {
+  return name === 'Moon' ? 27.321661 : Math.pow(ELEMENTS[name][0], 1.5) * 365.25636;
 }
 
 // Each planet as seen from Earth on the date: a unit vector in J2000

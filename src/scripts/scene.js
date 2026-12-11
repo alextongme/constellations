@@ -5,7 +5,8 @@ import {
   EQ_TO_GAL, MAG, ABSMAG, CI, NO_DIST, SPACE_SCALE,
   equatorialToScene, starColor, starPositions, unitFromRaDec, SKY_RADIUS,
 } from './sky.js';
-import { PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn } from './planets.js';
+import { PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn, sunOn } from './planets.js';
+import { createCloseup } from './closeup.js';
 
 // In the sky view the camera sits beside the Sun and its distance from it is
 // the zoom: closer means a narrower field of view. The stars are 1000 units
@@ -19,6 +20,7 @@ const DAY_MS = 86400000;
 const TRAIL_DAYS = 90; // each planet's trail: where it was over this many days
 const TRAIL_STEPS = 60;
 const MOON_MIN_PX = 10; // the Moon's true width is about 7px fully zoomed out
+const SUN_MIN_PX = 12;
 
 function skyFov(distance) {
   const t = Math.log(distance / SKY_DIST.min) / Math.log(SKY_DIST.max / SKY_DIST.min);
@@ -136,6 +138,22 @@ const moonFragment = /* glsl */ `
   }
 `;
 
+// The Sun in the sky view: a disc darkening toward its edge, in a soft glow.
+// The sky stays dark around it, so the stars it hides by day still show.
+const sunFragment = /* glsl */ `
+  uniform float uFade;
+  varying vec2 vUv;
+
+  void main() {
+    float d = length(vUv * 2.0 - 1.0);
+    float r = d * 3.0; // the plane is three Sun widths across, so 1 at the Sun's edge
+    float edge = 1.0 - smoothstep(1.0 - 1.5 * fwidth(r), 1.0, r);
+    vec3 disc = vec3(1.0, 0.93, 0.8) * (0.6 + 0.4 * sqrt(max(0.0, 1.0 - r * r)));
+    float glow = 0.45 * exp(-2.5 * max(r - 1.0, 0.0)) * (1.0 - smoothstep(0.6, 1.0, d));
+    gl_FragColor = vec4(mix(vec3(1.0, 0.78, 0.5), disc, edge), max(edge, glow) * uFade);
+  }
+`;
+
 const g = EQ_TO_GAL.map((row) => `vec3(${row.map((n) => n.toFixed(10)).join(', ')})`);
 const milkyWayVertex = /* glsl */ `
   varying vec3 vDir;
@@ -193,7 +211,7 @@ const milkyWayFragment = /* glsl */ `
   }
 `;
 
-export function createScene(container, labelLayer, sky, { onSelect, onTime } = {}) {
+export function createScene(container, labelLayer, sky, { onSelect, onTime, onBody } = {}) {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(skyFov(SKY_DIST.start), window.innerWidth / window.innerHeight, 0.05, 80000);
@@ -304,6 +322,21 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
   let moonWidth = 0;
   let moonPx = 0;
 
+  const sunUniforms = { uFade: { value: 1 } };
+  const sun = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
+    uniforms: sunUniforms,
+    vertexShader: moonVertex,
+    fragmentShader: sunFragment,
+    transparent: true,
+    depthWrite: false,
+  }));
+  sun.renderOrder = 1;
+  sun.frustumCulled = false;
+  scene.add(sun);
+  const sunSky = new THREE.Vector3();
+  let sunWidth = 0;
+  let sunPx = 0;
+
   const bodyLabel = (name) => {
     const el = document.createElement('span');
     el.className = 'label label--planet';
@@ -313,6 +346,8 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
   };
   const planetLabels = PLANETS.map(bodyLabel);
   const moonLabel = bodyLabel('Moon');
+  const sunSkyLabel = bodyLabel('Sun');
+  const bodyLabels = { Sun: sunSkyLabel, Moon: moonLabel, ...Object.fromEntries(PLANETS.map((name, i) => [name, planetLabels[i]])) };
 
   let time = 0;
   function setTime(ms) {
@@ -345,6 +380,11 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
     moonLabel.at.copy(moonSky);
     sunDir.fromArray(equatorialToScene(m.sunEq));
     moonWidth = THREE.MathUtils.degToRad(m.widthDeg);
+
+    const s = sunOn(new Date(time));
+    sunSky.fromArray(skyPoint(s.eq));
+    sunSkyLabel.at.copy(sunSky);
+    sunWidth = THREE.MathUtils.degToRad(s.widthDeg);
   }
   setTime(Date.now());
 
@@ -436,7 +476,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
   });
   const sunLabel = document.createElement('span');
   sunLabel.className = 'label label--sun';
-  sunLabel.textContent = 'Sun · you are here';
+  sunLabel.textContent = 'Sun · Earth is here too';
   labelLayer.appendChild(sunLabel);
 
   // ── Camera and controls ──
@@ -444,7 +484,8 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
   controls.enablePan = false;
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
-  let mode = 'sky';
+  let mode = 'sky'; // or '3d', or 'close' while a body is up close
+  const close = createCloseup(renderer, labelLayer, reduceMotion);
 
   function applyLimits() {
     const limits = mode === 'sky' ? SKY_DIST : SPACE_DIST;
@@ -472,10 +513,10 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
     };
   }
 
-  function animateTo(to, ms) {
+  function animateTo(to, ms, then) {
     const from = currentState();
     if (reduceMotion.matches) ms = 0;
-    tween = { from, to, start: performance.now(), ms, turn: new THREE.Quaternion().setFromUnitVectors(from.dir, to.dir) };
+    tween = { from, to, start: performance.now(), ms, turn: new THREE.Quaternion().setFromUnitVectors(from.dir, to.dir), then };
     controls.enabled = false;
   }
 
@@ -491,10 +532,12 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
     starUniforms.uMix.value = from.mix + (to.mix - from.mix) * e;
     camera.lookAt(controls.target);
     if (t === 1) {
+      const { then } = tween;
       tween = null;
       applyLimits();
       controls.enabled = true;
       controls.update();
+      if (then) then();
     }
   }
 
@@ -577,21 +620,54 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
   // the body is at the time shown, switching out of 3D first if need be,
   // where they sit on the Sun.
   function markBody(name) {
-    for (const [i, l] of [...planetLabels, moonLabel].entries()) {
-      l.el.classList.toggle('is-selected', (PLANETS[i] || 'Moon') === name);
-    }
+    for (const [body, l] of Object.entries(bodyLabels)) l.el.classList.toggle('is-selected', body === name);
   }
+
+  // Picked from the list: turn to the body, then fly up close to it.
   function goTo(name) {
+    if (mode === 'close') {
+      leaveClose(() => goTo(name));
+      return;
+    }
     select(-1);
     markBody(name);
+    if (onBody) onBody(name);
     const from3d = mode === '3d';
     mode = 'sky';
-    const at = name === 'Moon' ? moonLabel.at : planetLabels[PLANETS.indexOf(name)].at;
+    const at = bodyLabels[name].at;
     const dist = from3d ? SKY_DIST.start : THREE.MathUtils.clamp(currentState().dist, SKY_DIST.min, SKY_DIST.max);
-    animateTo({ target: new THREE.Vector3(), dir: at.clone().normalize().negate(), dist, mix: 0, fov: skyFov(dist) }, from3d ? MODE_MS : TURN_MS);
+    animateTo({ target: new THREE.Vector3(), dir: at.clone().normalize().negate(), dist, mix: 0, fov: skyFov(dist) }, from3d ? MODE_MS : TURN_MS, () => {
+      mode = 'close';
+      controls.enabled = false;
+      close.open(name, time, camera.fov, size.h);
+    });
+  }
+
+  // Out of the close-up, back to the sky facing the body, then whatever next is.
+  function leaveClose(next) {
+    if (mode !== 'close' || close.phase === 'out') return;
+    if (onBody) onBody(null);
+    close.leave(size.h, (facing, fov) => {
+      const t = (fov - 15) / 85;
+      const dist = SKY_DIST.min * Math.pow(SKY_DIST.max / SKY_DIST.min, THREE.MathUtils.clamp(t, 0, 1));
+      controls.target.set(0, 0, 0);
+      camera.position.copy(facing).multiplyScalar(-dist);
+      camera.fov = skyFov(dist);
+      camera.lookAt(controls.target);
+      mode = 'sky';
+      applyLimits();
+      controls.enabled = true;
+      controls.update();
+      markBody(null);
+      if (next) next();
+    });
   }
 
   function setMode(next) {
+    if (mode === 'close') {
+      leaveClose(next === '3d' ? () => setMode('3d') : null);
+      return;
+    }
     if (next === mode) return;
     mode = next;
     if (selected >= 0) {
@@ -611,7 +687,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
     down = { x: e.clientX, y: e.clientY, t: performance.now() };
   });
   renderer.domElement.addEventListener('pointerup', (e) => {
-    if (!down || tween) return;
+    if (!down || tween || mode === 'close') return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y);
     if (moved < 6 && performance.now() - down.t < 500) {
       const index = pickAt(e.clientX, e.clientY, e.pointerType === 'mouse' ? 18 : 32);
@@ -632,7 +708,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
   // Arrow keys look around, unless a control such as the list wants them.
   const spherical = new THREE.Spherical();
   window.addEventListener('keydown', (e) => {
-    if (!lookKeys.has(e.code) || keyBelongsToControl(e.target) || tween) return;
+    if (!lookKeys.has(e.code) || keyBelongsToControl(e.target) || tween || mode === 'close') return;
     e.preventDefault();
     const step = (camera.fov / 70) * 0.06;
     const offset = camera.position.clone().sub(controls.target);
@@ -666,23 +742,24 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
 
   // ── Frame loop ──
   const size = { w: window.innerWidth, h: window.innerHeight };
-  function placeLabels() {
+  function placeLabels(now) {
     const mix = starUniforms.uMix.value;
+    const sky = 1 - close.fade(now); // the sky's labels fade out in a close-up
     figures.forEach((f, i) => {
       const el = labels[i];
-      const show = i === selected ? 1 : 1 - mix;
+      const show = (i === selected ? 1 : 1 - mix) * sky;
       v.copy(f.labelSky).lerp(f.centroid, mix).applyMatrix4(camera.matrixWorldInverse);
       if (show < 0.02 || v.z >= 0) { el.style.opacity = '0'; return; }
       v.applyMatrix4(camera.projectionMatrix);
       el.style.opacity = String(show);
       el.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(-50%, -50%)`;
     });
-    for (const { el, at: p } of [...planetLabels, moonLabel]) {
+    for (const { el, at: p } of Object.values(bodyLabels)) {
       v.copy(p).applyMatrix4(camera.matrixWorldInverse);
       if (mix > 0.98 || v.z >= 0) { el.style.opacity = '0'; continue; }
       v.applyMatrix4(camera.projectionMatrix);
-      const gap = el === moonLabel.el ? moonPx / 2 + 6 : 12;
-      el.style.opacity = String(1 - mix);
+      const gap = el === moonLabel.el ? moonPx / 2 + 6 : el === sunSkyLabel.el ? sunPx / 2 + 6 : 12;
+      el.style.opacity = String((1 - mix) * sky);
       el.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(${gap}px, -50%)`;
     }
     v.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
@@ -690,7 +767,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
       sunLabel.style.opacity = '0';
     } else {
       v.applyMatrix4(camera.projectionMatrix);
-      sunLabel.style.opacity = String((mix - 0.5) * 2);
+      sunLabel.style.opacity = String((mix - 0.5) * 2 * sky);
       sunLabel.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(-50%, -50%)`;
     }
   }
@@ -704,7 +781,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
   const turnBack = new THREE.Quaternion();
   function placeMoon() {
     const mix = starUniforms.uMix.value;
-    moon.visible = mix < 0.98;
+    moon.visible = mix < 0.98 && !close.active;
     moon.position.copy(moonSky).multiplyScalar(1 - mix);
     moon.lookAt(camera.position);
     const d = camera.position.distanceTo(moon.position);
@@ -714,6 +791,20 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
     moonPx = width / perPixel;
     moonUniforms.uSun.value.copy(sunDir).applyQuaternion(turnBack.copy(moon.quaternion).invert());
     moonUniforms.uFade.value = 1 - mix;
+  }
+
+  // The Sun the same way, in a glow three times its width.
+  function placeSun() {
+    const mix = starUniforms.uMix.value;
+    sun.visible = mix < 0.98 && !close.active;
+    sun.position.copy(sunSky).multiplyScalar(1 - mix);
+    sun.lookAt(camera.position);
+    const d = camera.position.distanceTo(sun.position);
+    const perPixel = (2 * d * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2)) / size.h;
+    const width = Math.max(d * sunWidth, SUN_MIN_PX * perPixel);
+    sun.scale.set(width * 3, width * 3, 1);
+    sunPx = width / perPixel;
+    sunUniforms.uFade.value = 1 - mix;
   }
 
   function frame(now) {
@@ -727,21 +818,28 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
     }
     if (tween) {
       stepTween(now);
-    } else {
+    } else if (mode !== 'close') {
       controls.rotateSpeed = mode === 'sky' ? -0.4 * (camera.fov / 70) : 0.5;
       controls.update();
       if (mode === 'sky') camera.fov = skyFov(camera.position.distanceTo(controls.target));
     }
     applyInset();
+    // In a close-up the sky turns and zooms with the close-up's camera.
+    if (close.active) close.update(now, size, inset);
+    if (close.active) {
+      camera.quaternion.copy(close.camera.quaternion);
+      camera.fov = close.camera.fov;
+    }
     camera.updateProjectionMatrix();
     starUniforms.uZoom.value = Math.sqrt(Math.min(2, Math.max(0.8, 60 / camera.fov)));
     milkyWay.position.copy(camera.position);
     // The Milky Way and the figures fade a little in 3D, where the stars are the subject.
     milkyWay.material.uniforms.uStrength.value = 0.2 - 0.08 * starUniforms.uMix.value;
-    allLines.material.uniforms.uOpacity.value = 0.13 - 0.06 * starUniforms.uMix.value;
+    allLines.material.uniforms.uOpacity.value = (0.13 - 0.06 * starUniforms.uMix.value) * (1 - close.fade(now));
     // Trails sit on the sky sphere, which means nothing in 3D: gone by halfway.
     trails.material.opacity = Math.max(0, 1 - 2 * starUniforms.uMix.value);
-    trails.visible = trails.material.opacity > 0;
+    trails.visible = trails.material.opacity > 0 && !close.active;
+    planetPoints.visible = !close.active;
 
     if (selected >= 0) {
       const segments = figures[selected].pairs.length;
@@ -749,7 +847,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
       pickedLines.material.uniforms.uProgress.value = reduceMotion.matches ? 1e6 : ((now - drawStart) / 1000) * perSecond;
     }
 
-    const next = pointer && !tween ? pickAt(pointer.x, pointer.y, 18) : -1;
+    const next = pointer && !tween && mode !== 'close' ? pickAt(pointer.x, pointer.y, 18) : -1;
     if (next !== hovered) {
       hovered = next;
       showFigure(hoverLines, hovered === selected ? -1 : hovered);
@@ -759,8 +857,15 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
 
     camera.updateMatrixWorld();
     placeMoon();
-    placeLabels();
+    placeSun();
+    placeLabels(now);
     renderer.render(scene, camera);
+    if (close.active) {
+      renderer.autoClear = false;
+      renderer.clearDepth();
+      renderer.render(close.scene, close.camera);
+      renderer.autoClear = true;
+    }
   }
   requestAnimationFrame(frame);
 
@@ -776,6 +881,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime } = {
   return {
     select,
     goTo,
+    leaveClose,
     setMode,
     setInset,
     get mode() { return mode; },

@@ -11,7 +11,8 @@ The real night sky in your browser: the 8,724 stars you can see with your own ey
 ## Features
 
 - **The sky from Earth.** Drag to look around, scroll or pinch to zoom, or use the arrow keys.
-- **Pick a constellation** by tapping its lines or choosing it from the list. Its card gives the number of stars in the figure, the brightest one, and how far away they are. The same list also turns the sky to the Moon or any planet.
+- **Pick a constellation** by tapping its lines or choosing it from the list. Its card gives the number of stars in the figure, the brightest one, and how far away they are.
+- **Visit the Sun, the Moon or a planet.** The list turns the sky to it and flies up close: a globe at its real shape and tilt, lit from the Sun's real side and spinning the right way, one turn every 24 seconds. Saturn has its rings and their shadow; Mars, Saturn and Neptune have moons going round where they really are.
 - **3D.** Every star flies out to its measured distance, the figure turns side-on, and the flat shape comes apart. The Sun is labelled, so you can see where Earth's view comes from.
 - **Time.** Play runs the clock at a day, a week or a month a second, anywhere from 1800 to 2050, and Now jumps back. Each planet trails where it was over the last 90 days.
 - **The same on a phone.** Touch wording, 40px tap targets, and the panel becomes a sheet at the bottom with the view centred in the sky above it.
@@ -34,7 +35,9 @@ The stars are real. The constellation figures are a convention. The Milky Way is
 | Milky Way band | Modelled | Drawn by a shader in galactic coordinates, so it runs where the real band does, widens toward the centre in Sagittarius and is split by the Great Rift. It is not a photograph |
 | Planets | Real, computed | All eight, from JPL's approximate orbital elements (Standish, valid 1800–2050) and Meeus's magnitude formulas, for now or any date the clock is run to. Trails show the last 90 days. Checked against JPL Horizons: within 8 arcminutes and 0.2 magnitudes. Neptune is shown though too faint to see |
 | Moon | Real, computed | Schlyter's method (a Kepler orbit plus the 17 largest solar perturbations), from the Earth's centre, so up to a degree off what one place on Earth sees. Lit from the Sun's real direction, so the phase is real. Within 4 arcminutes of JPL Horizons |
-| Not shown | | The Sun, Pluto and the other dwarf planets, and the stars too faint to see |
+| Sun | Real, computed | From Earth's orbit, the same elements as the planets, at its true width. The sky stays dark around it |
+| Close-ups | Real shape and spin, drawn surface | Poles, spin rates and radii from the IAU Working Group on Cartographic Coordinates and Rotational Elements (2015 report; Mars from 2009). Tilts come out within 0.1° of the published values. The spin is sped up to one turn in 24 seconds. Surfaces are shaders, not photographs. Moons from JPL Horizons positions on 10 Dec 2026, moved along circles at their real periods |
+| Not shown | | Pluto and the other dwarf planets, most moons, and the stars too faint to see |
 
 Some numbers from the data: the nearest star is Alpha Centauri at 4.3 light-years, half the stars are farther than about 395, and the farthest is about 3,200, all within our own corner of a galaxy 100,000 light-years across. Orion's stars run from 26 to 1,977 light-years away.
 

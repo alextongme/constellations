@@ -43,7 +43,7 @@
               <div class="brief__row"><dt>Depth</dt><dd>press <kbd>3D</kbd></dd></div>
             </dl>
             <label class="brief__find">
-              <span class="brief__find-label">Find a planet or constellation</span>
+              <span class="brief__find-label">Visit the Sun, a planet or a constellation</span>
               <select id="pick"><option value="">Choose one&hellip;</option></select>
             </label>
             <details class="about">
@@ -56,10 +56,28 @@
                 <p><strong>All of this is our own corner of the Milky Way.</strong> The farthest star here is about 3,200 light-years away, in a galaxy about 100,000 light-years across. The glowing band is the galaxy's disk seen edge-on from inside. It runs where the real band runs and is brightest toward the centre of the galaxy in Sagittarius, about 26,000 light-years away. The band is drawn by the program, not photographed.</p>
                 <p><strong>The planets are where they are today.</strong> All eight are worked out from their orbits, to within a quarter of the Moon's width of NASA's figures. Neptune is the one thing here too faint to see without a telescope. Planets wander along the zodiac, which is how they got their name: planet is Greek for wanderer. The trail behind each is where it was over the last 90 days. Press Play to run time forward, anywhere from 1800 to 2050, and watch some loop backwards for a while, as Earth overtakes them or they overtake Earth. In 3D they collapse onto the Sun, because all their orbits fit inside a thousandth of a light-year.</p>
                 <p><strong>So is the Moon.</strong> It is lit from where the Sun really is, so its phase is real, and it is drawn at its real width once you zoom in. It is placed as seen from the centre of the Earth; from where you stand it can be up to a degree off.</p>
-                <p><strong>Not shown:</strong> the Sun, Pluto and the other dwarf planets, and hundreds of billions of stars too faint to see.</p>
+                <p><strong>And the Sun.</strong> It sits where it really is among the stars. By day its light hides them, so the constellation behind it is the one you can't see that month. Here the sky stays dark around it.</p>
+                <p><strong>Up close, the shape and spin are real; the surface is drawn.</strong> Pick the Sun, the Moon or a planet from the list to fly to it. Its shape, the tilt of its axis, which way it spins and the side the Sun lights are real, from the International Astronomical Union's figures. The spin is sped up so each one turns once every 24 seconds. Clouds, spots and craters are drawn by the program, not photographed. Phobos, Deimos, Titan and Triton are at their real distances and where they really are on the date shown; Phobos and Deimos are drawn bigger so they show.</p>
+                <p><strong>Not shown:</strong> Pluto and the other dwarf planets, most moons, and hundreds of billions of stars too faint to see.</p>
                 <p class="about__credit">Star data: HYG catalog v4.1 (CC BY-SA 4.0). Constellation lines: d3-celestial (BSD).</p>
               </div>
             </details>
+          </div>
+
+          <div id="body" hidden>
+            <p class="brief__label" id="body-kind"></p>
+            <h2 class="brief__title" id="body-name"></h2>
+            <dl class="brief__controls">
+              <div class="brief__row"><dt>One turn</dt><dd id="body-day"></dd></div>
+              <div class="brief__row" id="body-year-row"><dt>One orbit</dt><dd id="body-year"></dd></div>
+              <div class="brief__row"><dt>Tilt</dt><dd id="body-tilt"></dd></div>
+              <div class="brief__row"><dt>Width</dt><dd id="body-width"></dd></div>
+              <div class="brief__row"><dt>From Earth</dt><dd id="body-distance"></dd></div>
+            </dl>
+            <p class="brief__note" id="body-note"></p>
+            <div class="brief__actions">
+              <button class="hud__btn hud__btn--primary" id="body-back" type="button">Back to the sky</button>
+            </div>
           </div>
 
           <div id="detail" hidden>

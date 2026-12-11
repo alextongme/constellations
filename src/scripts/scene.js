@@ -5,7 +5,7 @@ import {
   EQ_TO_GAL, MAG, ABSMAG, CI, NO_DIST, SPACE_SCALE,
   equatorialToScene, starColor, starPositions, unitFromRaDec, SKY_RADIUS,
 } from './sky.js';
-import { PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn, sunOn } from './planets.js';
+import { DWARF_PLANETS, PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn, sunOn } from './planets.js';
 import { createCloseup } from './closeup.js';
 
 // In the sky view the camera sits beside the Sun and its distance from it is
@@ -264,12 +264,14 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   stars.frustumCulled = false;
   scene.add(stars);
 
-  // ── Planets and the Moon, at the time shown: now, until time is played.
-  // Planets share the stars' shader. In 3D they collapse onto the Sun, since
-  // their orbits are far too small to see at that scale, and fade out the
-  // way stars with no distance do. ──
+  // ── Planets, dwarf planets and the Moon, at the time shown: now, until
+  // time is played. Planets share the stars' shader, so the dwarf planets,
+  // all far too faint to see, are its faintest dots. In 3D they collapse
+  // onto the Sun, since their orbits are far too small to see at that scale,
+  // and fade out the way stars with no distance do. ──
   const skyPoint = (eq) => equatorialToScene(eq).map((c) => c * SKY_RADIUS);
-  const n = PLANETS.length;
+  const wanderers = [...PLANETS, ...DWARF_PLANETS]; // the order planetsOn gives
+  const n = wanderers.length;
   const planetColours = planetsOn(new Date()).map((p) => starColor(p.bv));
   const planetSky = new THREE.BufferAttribute(new Float32Array(n * 3), 3);
   const planetMag = new THREE.BufferAttribute(new Float32Array(n), 1);
@@ -344,10 +346,10 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     labelLayer.appendChild(el);
     return { el, at: new THREE.Vector3() };
   };
-  const planetLabels = PLANETS.map(bodyLabel);
+  const planetLabels = wanderers.map(bodyLabel);
   const moonLabel = bodyLabel('Moon');
   const sunSkyLabel = bodyLabel('Sun');
-  const bodyLabels = { Sun: sunSkyLabel, Moon: moonLabel, ...Object.fromEntries(PLANETS.map((name, i) => [name, planetLabels[i]])) };
+  const bodyLabels = { Sun: sunSkyLabel, Moon: moonLabel, ...Object.fromEntries(wanderers.map((name, i) => [name, planetLabels[i]])) };
 
   let time = 0;
   function setTime(ms) {

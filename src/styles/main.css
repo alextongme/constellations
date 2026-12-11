@@ -11,7 +11,7 @@
   --line: rgba(236, 232, 223, 0.16);
   --panel: var(--void); /* opaque, so star labels never show through */
   --amber: #ffb547;
-  --font-display: 'Chakra Petch', system-ui, sans-serif;
+  --font-display: 'Newsreader', Georgia, serif;
   --font-mono: 'IBM Plex Mono', ui-monospace, Menlo, monospace;
 }
 
@@ -101,7 +101,7 @@ button, select {
 
 .hud__title {
   font-family: var(--font-display);
-  font-weight: 600;
+  font-weight: 500;
   font-size: 15px;
   letter-spacing: 0.24em;
   text-transform: uppercase;
@@ -206,7 +206,7 @@ button, select {
 
 .brief__title {
   font-family: var(--font-display);
-  font-weight: 600;
+  font-weight: 500;
   font-size: 26px;
   line-height: 1.1;
   margin-bottom: 18px;

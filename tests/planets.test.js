@@ -33,14 +33,56 @@ describe('planetsOn', () => {
     });
   }
 
-  it('gives every planet but Earth', () => {
-    assert.equal(planetsOn(new Date()).length, 7);
+  it('gives every planet but Earth, then the five dwarf planets', () => {
+    assert.deepEqual(planetsOn(new Date()).map((p) => p.name),
+      ['Mercury', 'Venus', 'Mars', 'Jupiter', 'Saturn', 'Uranus', 'Neptune', 'Ceres', 'Pluto', 'Haumea', 'Makemake', 'Eris']);
   });
 
   it('puts Jupiter and Saturn together at the 2020 great conjunction', () => {
     const [jupiter, saturn] = ['Jupiter', 'Saturn'].map((n) => planetsOn(new Date('2020-12-21T18:00:00Z')).find((p) => p.name === n));
     assert.ok(arcminApart(jupiter.ra, jupiter.dec, saturn.ra, saturn.dec) < 15);
   });
+});
+
+// The dwarf planets: RA, Dec and magnitude from JPL Horizons (astrometric,
+// J2000, geocentric) at 00:00 UT, at both ends of the clock's range and now.
+// Their orbits are a straight-line fit to Horizons' every 5 years, so they
+// drift: on these days at most 10′ (Haumea in 2050), a third of the Moon's width.
+const DWARFS = {
+  '1900-01-01': {
+    Ceres: [272.65544, -24.441037, 8.851],
+    Pluto: [76.47963, 13.05072, 15.698],
+    Haumea: [89.908103, 7.296122, 16.288],
+    Makemake: [50.786724, 2.686503, 15.796],
+    Eris: [8.32952, -32.63548, 18.491],
+  },
+  '2026-12-10': {
+    Ceres: [115.24526, 26.902642, 7.431],
+    Pluto: [306.76221, -23.530559, 14.609],
+    Haumea: [221.42963, 13.25797, 17.275],
+    Makemake: [202.82829, 19.549317, 17.139],
+    Eris: [26.569215, -0.198953, 18.621],
+  },
+  '2050-01-01': {
+    Ceres: [108.19598, 29.34652, 6.845],
+    Pluto: [343.55287, -20.744191, 15.248],
+    Haumea: [242.91464, 4.478898, 17.013],
+    Makemake: [219.17053, 7.536016, 17.12],
+    Eris: [29.487616, 6.040664, 18.521],
+  },
+};
+
+describe('planetsOn, dwarf planets', () => {
+  for (const [day, bodies] of Object.entries(DWARFS)) {
+    it(`matches JPL Horizons on ${day}`, () => {
+      const computed = planetsOn(new Date(`${day}T00:00:00Z`));
+      for (const [name, [ra, dec, mag]] of Object.entries(bodies)) {
+        const p = computed.find((x) => x.name === name);
+        assert.ok(arcminApart(p.ra, p.dec, ra, dec) < 10, `${name} is ${arcminApart(p.ra, p.dec, ra, dec).toFixed(1)}′ off`);
+        assert.ok(Math.abs(p.mag - mag) < 0.05, `${name} magnitude ${p.mag.toFixed(2)}, JPL ${mag}`);
+      }
+    });
+  }
 });
 
 // RA, Dec, percent lit and width in arcseconds, from JPL Horizons at 00:00 UT.

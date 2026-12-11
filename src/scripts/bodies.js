@@ -26,14 +26,68 @@ export const BODIES = {
   Saturn: { kind: 'Planet', eq: 60268, polar: 54364, pole: [40.589, 83.537], w0: 38.9, rate: 810.7939024, rings: [74658, 136775] },
   Uranus: { kind: 'Planet', eq: 25559, polar: 24973, pole: [257.311, -15.175], w0: 203.81, rate: -501.1600928 },
   Neptune: { kind: 'Planet', eq: 24764, polar: 24341, pole: [299.36, 43.46], w0: 249.978, rate: 541.1397757 },
+  // Ceres: pole and spin from the IAU 2015 report, shape from Dawn (Park et
+  // al. 2016, via JPL's Small-Body Database).
+  Ceres: { kind: 'Dwarf planet', eq: 482.2, polar: 445.9, pole: [291.418, 66.764], w0: 170.65, rate: 952.1532 },
+  // Pluto from the IAU 2015 report, which gives the dwarf planets the pole
+  // they turn anticlockwise around. Charon has 0.122 of its mass (JPL
+  // Horizons), enough that both go round a point outside Pluto.
+  Pluto: { kind: 'Dwarf planet', eq: 1188.3, polar: 1188.3, pole: [132.993, -6.163], w0: 302.695, rate: 56.3625225, massRatio: 0.122 },
+  // Haumea is an egg, 2,322 × 1,704 × 1,026 km, the longest axis set along
+  // its prime meridian. Its equator is taken to be the plane of its ring,
+  // whose pole is from the 2017 occultation (Ortiz et al., Nature 550, 219);
+  // spin from JPL's Small-Body Database. No prime meridian is defined.
+  Haumea: { kind: 'Dwarf planet', eq: 1161, eq2: 852, polar: 513, pole: [285.1, -10.6], w0: 0, rate: 360 / (3.9154 / 24) },
+  // No one has measured the poles of Makemake and Eris: they are drawn
+  // upright to their orbits (pole: null). Makemake's size is Brown's 2013
+  // reading of its occultation, its spin from JPL's Small-Body Database.
+  // Eris's width is from its 2010 occultation (Sicardy et al. 2011), and it
+  // keeps one face to its moon Dysnomia (Szakáts et al. 2023), so it turns
+  // once in Dysnomia's 15.785899 days (Holler et al. 2021).
+  Makemake: { kind: 'Dwarf planet', eq: 717, polar: 710, pole: null, w0: 0, rate: 360 / (22.8266 / 24) },
+  Eris: { kind: 'Dwarf planet', eq: 1163, polar: 1163, pole: null, w0: 0, rate: 360 / 15.785899 },
 };
 
 // Moons, each from its position and velocity relative to its planet in JPL
 // Horizons (ICRF, km and km/s) at EPOCH. Each is moved along a circle in the
 // plane those two give, at its real period, so it is where it really is near
-// that date and drifts slowly along its orbit far from it.
+// that date and drifts slowly along its orbit far from it. Radii are JPL's
+// mean radii.
 const EPOCH = Date.UTC(2026, 11, 10);
 export const MOONS = {
+  Jupiter: [
+    { name: 'Io', radius: 1821.49, days: 1.769137786,
+      r: [126210.9266383654, -362753.9570950677, -171125.3229675843],
+      v: [16.57117085496168, 4.651991276843661, 2.484129328188972] },
+    { name: 'Europa', radius: 1560.8, days: 3.551181041,
+      r: [-418276.7046778915, 471803.7233136855, 212313.1132011052],
+      v: [-10.74470745371882, -7.830443497841512, -3.914078548776275] },
+    { name: 'Ganymede', radius: 2631.2, days: 7.15455296,
+      r: [818260.2713728803, -623497.8183776587, -285830.7510646315],
+      v: [7.001020341522231, 7.497456428111779, 3.710443591727155] },
+    { name: 'Callisto', radius: 2410.3, days: 16.6890184,
+      r: [547786.853976429, -1631129.218515637, -760574.177165516],
+      v: [7.83772955294034, 2.170235235434038, 1.139254169428375] },
+  ],
+  Uranus: [
+    { name: 'Ariel', radius: 578.9, days: 2.520379,
+      r: [183124.3060013993, -28417.42750187559, -45845.35139406974],
+      v: [-1.03377661546637, 1.664437884826151, -5.149625252107025] },
+    { name: 'Umbriel', radius: 584.7, days: 4.144177,
+      r: [-258053.2548329384, 61332.00129870578, -12968.83463404845],
+      v: [-0.480966882968376, -1.14610977361069, 4.506635198867596] },
+    { name: 'Titania', radius: 788.9, days: 8.705869,
+      r: [-425459.8902460419, 97999.92115999501, -7977.517282562916],
+      v: [-0.2801488746106583, -0.9111412220728184, 3.513924220258293] },
+    { name: 'Oberon', radius: 761.4, days: 13.463237,
+      r: [-217985.9192282232, 188022.0306592618, -507286.145873951],
+      v: [-2.848728707245976, 0.2742325623544252, 1.322469783796211] },
+  ],
+  Pluto: [
+    { name: 'Charon', radius: 606, days: 6.387222,
+      r: [6636.14043887491, 8627.652908392507, 16291.56061777767],
+      v: [0.1455491903163468, 0.1175802680863493, -0.1215782579031938] },
+  ],
   Mars: [
     { name: 'Phobos', radius: 11.08, days: 0.31891023,
       r: [445.2525354520849, 8406.18271872309, 3948.861223465489],
@@ -62,13 +116,14 @@ const unit = (v) => {
 };
 
 export const daysFromJ2000 = (ms) => (ms - J2000) / DAY_MS;
+const raDecOf = ([x, y, z]) => [Math.atan2(y, x) / RAD, Math.asin(z) / RAD];
 
 // The pole's RA and Dec and the prime meridian on the day. The Moon's pole
 // circles the ecliptic's every 18.6 years and Neptune's wobbles too: these
 // are the largest terms of each, from the same report.
 function orientation(name, days) {
   const b = BODIES[name];
-  let [ra, dec] = b.pole;
+  let [ra, dec] = b.pole || raDecOf(orbitPole(name));
   let w = b.w0 + b.rate * days;
   if (name === 'Moon') {
     const e1 = (125.045 - 0.0529921 * days) * RAD;
@@ -119,6 +174,16 @@ export function moonAt(moon, ms) {
   return moon.r.map((c, k) => Math.cos(a) * c + Math.sin(a) * across[k]);
 }
 
+// The body and its moons, km, J2000 equatorial, from the point they all go
+// round. That is the body's centre, except for Pluto: Charon, with massRatio
+// of its mass, swings it round a point 2,100 km from its centre, above its surface.
+export function systemAt(name, ms) {
+  const moons = (MOONS[name] || []).map((m) => moonAt(m, ms));
+  const q = BODIES[name].massRatio || 0;
+  const body = q ? moons[0].map((c) => (-q / (1 + q)) * c) : [0, 0, 0];
+  return { body, moons: moons.map((p) => p.map((c, k) => c + body[k])) };
+}
+
 // ── Words for the panel ──
 const number = (n) => Math.round(n).toLocaleString('en-US');
 
@@ -155,10 +220,12 @@ export function bodyFacts(name, ms) {
     kind: b.kind,
     day: `${duration(turnDays(name))}${name === 'Sun' ? ' at its equator' : ''}${backward ? ', backwards' : ''}`,
     year: name === 'Sun' ? null : duration(orbitDays(name)),
-    tilt: `${tilt < 10 ? tilt.toFixed(1) : Math.round(tilt)}°${tilt > 150 ? ', upside down' : tilt > 80 ? ', on its side' : ''}`,
-    width: `${number(2 * b.eq)} km`,
+    tilt: !b.pole ? 'not measured'
+      : `${tilt < 10 ? tilt.toFixed(1) : Math.round(tilt)}°${tilt > 150 ? ', upside down' : tilt > 80 ? ', on its side' : ''}`,
+    width: b.eq2 ? `${number(2 * b.eq)} × ${number(2 * b.eq2)} × ${number(2 * b.polar)} km` : `${number(2 * b.eq)} km`,
     distance: distance(seenFrom(name, new Date(ms)).km),
     moons: moons.map((m) => m.name),
     sped,
+    poleKnown: Boolean(b.pole),
   };
 }

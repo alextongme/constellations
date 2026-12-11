@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BODIES } from '../src/scripts/bodies.js';
 import { constellationFacts } from '../src/scripts/sky.js';
-import { TOUR_STOPS, cardFor, dwellMs } from '../src/scripts/tour-stops.js';
+import { TOUR_STOPS, VOICE_FILES, cardFor, dwellMs } from '../src/scripts/tour-stops.js';
 
 const sky = JSON.parse(readFileSync(new URL('../src/data/sky.json', import.meta.url), 'utf8'));
 
@@ -27,6 +27,11 @@ describe('YOLO mode stops', () => {
       const ms = dwellMs(card);
       assert.ok(ms >= 6500 && ms <= 12000, `${stop.title} stays up ${ms} ms`);
     }
+  });
+
+  it('has one narration file for the title card and one per stop, in order', () => {
+    assert.equal(VOICE_FILES.length, TOUR_STOPS.length + 1);
+    VOICE_FILES.forEach((name, i) => assert.ok(name.startsWith(`${String(i).padStart(2, '0')}-`), `${name} is out of order`));
   });
 
   it('starts and ends facing the centre of the galaxy', () => {

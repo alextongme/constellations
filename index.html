@@ -141,7 +141,10 @@
     <div class="tour" id="tour" role="region" aria-label="YOLO mode, a guided flight" hidden>
       <div class="tour__bar tour__bar--top">
         <p class="tour__badge"><span class="tour__rec" aria-hidden="true"></span>YOLO mode<span class="tour__count" id="tour-count"></span></p>
-        <button class="tour__btn" id="tour-exit" type="button">Exit<span class="tour__key" aria-hidden="true">esc</span></button>
+        <div class="tour__controls">
+          <button class="tour__btn" id="tour-sound" type="button" aria-pressed="true">Sound</button>
+          <button class="tour__btn" id="tour-exit" type="button">Exit<span class="tour__key" aria-hidden="true">esc</span></button>
+        </div>
       </div>
 
       <div class="tour__splash" id="tour-splash" aria-hidden="true">

@@ -21,21 +21,49 @@ const STAR = 0, ROCK = 1, CLOUD = 2, MARS = 3, BANDS = 4, ICE = 5;
 
 // The surfaces are drawn, not photographed: colours and patterns in the
 // style of each body, so its spin shows. Shape, tilt, spin and light are real.
+// craters: the chance that each cell of the crater grid holds one, 0 to 1.
+// rays: how many young craters throw out bright rays. smooth: how much the
+// dark lowlands (seas of lava on the Moon) have fewer craters.
+// air: the atmosphere. Its colour; its height over the radius, drawn many
+// times thicker than true so it shows; how much light it scatters; how much
+// it throws forward (0 the same every way, near 1 nearly all forward, as
+// haze does); and how far past the terminator it softens the light.
 const LOOKS = {
   Sun: { style: STAR },
-  Moon: { style: ROCK, a: [0.25, 0.25, 0.26], b: [0.68, 0.67, 0.64] },
-  Mercury: { style: ROCK, a: [0.42, 0.39, 0.36], b: [0.62, 0.58, 0.54] },
-  Venus: { style: CLOUD, a: [0.82, 0.74, 0.55], b: [0.97, 0.93, 0.8], rim: [0.9, 0.85, 0.7] },
-  Mars: { style: MARS, a: [0.42, 0.2, 0.11], b: [0.78, 0.43, 0.24], rim: [0.75, 0.55, 0.45] },
-  Jupiter: { style: BANDS, a: [0.6, 0.44, 0.33], b: [0.95, 0.9, 0.82], band: 22, spot: true, rim: [0.7, 0.75, 0.9] },
-  Saturn: { style: BANDS, a: [0.78, 0.66, 0.46], b: [0.94, 0.87, 0.7], band: 16, rim: [0.85, 0.8, 0.65] },
-  Uranus: { style: ICE, a: [0.55, 0.8, 0.84], b: [0.68, 0.9, 0.92], clouds: 0.2, rim: [0.7, 0.9, 0.95] },
-  Neptune: { style: ICE, a: [0.2, 0.35, 0.8], b: [0.36, 0.52, 0.94], clouds: 0.75, rim: [0.5, 0.65, 1.0] },
-  Ceres: { style: ROCK, a: [0.2, 0.2, 0.2], b: [0.42, 0.41, 0.4] },
-  Pluto: { style: ROCK, a: [0.42, 0.24, 0.16], b: [0.9, 0.84, 0.74] },
-  Haumea: { style: ROCK, a: [0.74, 0.75, 0.78], b: [0.93, 0.94, 0.96] },
-  Makemake: { style: ROCK, a: [0.66, 0.5, 0.4], b: [0.9, 0.8, 0.7] },
-  Eris: { style: ROCK, a: [0.84, 0.84, 0.85], b: [0.97, 0.97, 0.97] },
+  Moon: { style: ROCK, a: [0.25, 0.25, 0.26], b: [0.68, 0.67, 0.64], craters: 1, rays: 3, smooth: 0.65 },
+  Mercury: { style: ROCK, a: [0.42, 0.39, 0.36], b: [0.62, 0.58, 0.54], craters: 1, rays: 3, smooth: 0.3 },
+  Venus: {
+    style: CLOUD, a: [0.82, 0.74, 0.55], b: [0.97, 0.93, 0.8],
+    air: { colour: [1.0, 0.95, 0.82], height: 0.03, tau: 0.22, g: 0.6, soft: 0.22 },
+  },
+  Mars: {
+    style: MARS, a: [0.42, 0.2, 0.11], b: [0.78, 0.43, 0.24], craters: 0.15,
+    air: { colour: [0.9, 0.84, 0.8], height: 0.012, tau: 0.05, g: 0.55, soft: 0.04 },
+  },
+  Jupiter: {
+    style: BANDS, a: [0.6, 0.44, 0.33], b: [0.95, 0.9, 0.82], band: 22, spot: true,
+    air: { colour: [0.95, 0.88, 0.78], height: 0.014, tau: 0.08, g: 0.3, soft: 0.08 },
+  },
+  Saturn: {
+    style: BANDS, a: [0.78, 0.66, 0.46], b: [0.94, 0.87, 0.7], band: 16,
+    air: { colour: [0.94, 0.87, 0.7], height: 0.016, tau: 0.08, g: 0.3, soft: 0.08 },
+  },
+  Uranus: {
+    style: ICE, a: [0.55, 0.8, 0.84], b: [0.68, 0.9, 0.92], clouds: 0.2,
+    air: { colour: [0.68, 0.9, 0.92], height: 0.018, tau: 0.1, g: 0.2, soft: 0.08 },
+  },
+  Neptune: {
+    style: ICE, a: [0.2, 0.35, 0.8], b: [0.36, 0.52, 0.94], clouds: 0.75,
+    air: { colour: [0.42, 0.58, 1.0], height: 0.018, tau: 0.1, g: 0.2, soft: 0.08 },
+  },
+  Ceres: { style: ROCK, a: [0.2, 0.2, 0.2], b: [0.42, 0.41, 0.4], craters: 0.6 },
+  Pluto: {
+    style: ROCK, a: [0.42, 0.24, 0.16], b: [0.9, 0.84, 0.74], craters: 0.25,
+    air: { colour: [0.45, 0.62, 1.0], height: 0.03, tau: 0.07, g: 0.65, soft: 0.02 },
+  },
+  Haumea: { style: ROCK, a: [0.74, 0.75, 0.78], b: [0.93, 0.94, 0.96], craters: 0.25 },
+  Makemake: { style: ROCK, a: [0.66, 0.5, 0.4], b: [0.9, 0.8, 0.7], craters: 0.25 },
+  Eris: { style: ROCK, a: [0.84, 0.84, 0.85], b: [0.97, 0.97, 0.97], craters: 0.25 },
 };
 const MOON_COLOURS = {
   Phobos: [0.36, 0.33, 0.3], Deimos: [0.48, 0.44, 0.4], Titan: [0.86, 0.62, 0.32], Triton: [0.86, 0.8, 0.78],
@@ -43,6 +71,9 @@ const MOON_COLOURS = {
   Ariel: [0.72, 0.71, 0.7], Umbriel: [0.42, 0.41, 0.4], Titania: [0.62, 0.6, 0.58], Oberon: [0.56, 0.52, 0.5],
   Charon: [0.62, 0.6, 0.58],
 };
+// Small moons are cratered too, lightly, except the young surfaces: Io's
+// volcanoes, Europa's ice, Titan under its haze, and Triton.
+const MOON_CRATERS = { Io: 0, Europa: 0.08, Titan: 0, Triton: 0.1 };
 
 const noise = /* glsl */ `
   float hash(vec3 p) {
@@ -64,6 +95,104 @@ const noise = /* glsl */ `
     float a = 0.5;
     for (int i = 0; i < 5; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; }
     return v;
+  }
+  // Fine detail that keeps coming as the view closes in: octaves from
+  // frequency f up, each fading out before it is smaller than a few pixels
+  // (px: how far p moves across one pixel), so it never shimmers. About -0.5
+  // to 0.5.
+  float detail(vec3 p, float f, float px) {
+    float v = 0.0;
+    float a = 0.5;
+    for (int i = 0; i < 6; i++) {
+      float fade = 1.0 - smoothstep(0.12, 0.3, f * px);
+      if (fade <= 0.0) break;
+      v += a * fade * (noise(p * f) - 0.5);
+      f *= 2.07;
+      a *= 0.6;
+    }
+    return v * 1.6;
+  }
+`;
+
+// Craters: bowls with raised rims. Their centres sit on grids of cells at
+// five sizes; each size has about four times as many as the one twice as
+// big, near the counts on real old ground. Most are old and worn shallow; a
+// few are fresh, deep and bright. Each crater adds its slope to g, which tilts
+// the normal so the Sun shades it; light to bright where it is fresh; and the
+// shadow its rim casts when the Sun is low. Lengths are in cells, except that
+// p is the unit normal; sunT is the Sun's way along the ground and tanE how
+// high it stands.
+const craterGlsl = /* glsl */ `
+  const float DEPTH = 0.35; // the steepness of the walls
+  void crater(vec3 d, float r, float fade, float fresh, vec3 p, vec3 sunT, float tanE,
+              inout vec3 g, inout float bright, inout float shade) {
+    float dist = length(d);
+    float t = dist / r;
+    if (t > 1.7) return;
+    float depth = DEPTH * mix(0.15, 1.0, fresh);
+    // The bowl is t² − 1, flat below three quarters of its depth; the rim a
+    // ridge a quarter as high, centred on the edge.
+    float rim = exp(-pow((t - 1.0) / 0.25, 2.0));
+    float slope = (t > 0.5 && t < 1.0 ? 2.0 * t : 0.0) - 8.0 * rim * (t - 1.0);
+    g += fade * depth * slope * d / max(dist, 1e-5);
+    bright += fade * fresh * 0.35 * exp(-pow((t - 1.05) / 0.45, 2.0));
+    if (t < 1.0 && tanE > 0.0) {
+      vec3 flat_ = d - p * dot(d, p);
+      float b = dot(flat_, sunT);
+      float run = -b + sqrt(max(b * b - dot(flat_, flat_) + r * r, 0.0)); // to the rim, toward the Sun
+      float below = depth * r * (1.25 - max(t * t, 0.25));                // under the top of the rim
+      shade *= 1.0 - fade * smoothstep(-0.05, 0.05, (below - run * tanE) / r);
+    }
+  }
+
+  void craters(vec3 p, float px, float density, float seed, int sizes, vec3 sunT, float tanE,
+               inout vec3 g, inout float bright, inout float shade) {
+    float s = 2.5;
+    for (int o = 0; o < 5; o++) {
+      // Stop once even the biggest at this size would be under a pixel or two.
+      if (o >= sizes || 0.33 / s < 1.5 * px) break;
+      float k = seed + float(o) * 17.31;
+      vec3 x = p * s;
+      vec3 base = floor(x - 0.5); // the eight cells nearest
+      for (int c = 0; c < 8; c++) {
+        vec3 cell = base + vec3(float(c & 1), float((c >> 1) & 1), float((c >> 2) & 1));
+        if (hash(cell + k) > density) continue;
+        vec3 q = cell + 0.25 + 0.5 * vec3(hash(cell + k + 1.7), hash(cell + k + 2.9), hash(cell + k + 4.3));
+        // Moved onto the surface. The further it moves, the smaller it must
+        // be, so that it stays inside the eight cells looked at.
+        float lq = length(q);
+        float h = abs(lq - s);
+        if (h > 0.5) continue;
+        q *= s / lq;
+        float size = hash(cell + k + 6.1);
+        float r = min(mix(0.1, 0.33, size * size), (0.72 - h) / 1.7);
+        float fade = smoothstep(1.5, 4.0, r / s / px);
+        float age = hash(cell + k + 8.3);
+        crater(x - q, r, fade, age * age * age, p, sunT, tanE, g, bright, shade);
+      }
+      s *= 2.0;
+    }
+  }
+
+  // Rays: bright streaks thrown out by a few young craters, as from Tycho
+  // and Copernicus on the Moon.
+  void rays(vec3 p, float px, float count, float seed, vec3 sunT, float tanE,
+            inout vec3 g, inout float bright, inout float shade) {
+    for (int i = 0; i < 3; i++) {
+      if (float(i) >= count) break;
+      float f = seed + float(i) * 13.7 + 5.0;
+      vec3 c = normalize(vec3(hash(vec3(f, 1.0, 2.0)), hash(vec3(f, 3.0, 5.0)), hash(vec3(f, 7.0, 11.0))) * 2.0 - 1.0);
+      float a = acos(clamp(dot(p, c), -1.0, 1.0)); // the angle from the crater
+      if (a > 1.3) continue;
+      vec3 u = normalize(cross(c, abs(c.y) < 0.9 ? vec3(0.0, 1.0, 0.0) : vec3(1.0, 0.0, 0.0)));
+      vec2 way = normalize(vec2(dot(p, u), dot(p, cross(c, u))) + 1e-6);
+      float streak = smoothstep(0.4, 0.8, noise(vec3(way * 7.0, f))) * (0.35 + 0.65 * noise(vec3(way * 29.0, f + 3.0)));
+      float reach = 0.3 + 0.7 * noise(vec3(way * 3.0, f + 9.0));
+      float ray = streak * (1.0 - smoothstep(0.0, reach, a)) * smoothstep(0.035, 0.07, a);
+      bright += 0.9 * ray * (0.6 + 0.4 * noise(p * 40.0)) + 0.6 * exp(-pow(a / 0.12, 2.0));
+      float r = 0.03 + 0.012 * hash(vec3(f));
+      crater(p - c, r, smoothstep(1.5, 4.0, r / px), 1.0, p, sunT, tanE, g, bright, shade);
+    }
   }
 `;
 
@@ -96,18 +225,25 @@ const bodyVertex = /* glsl */ `
 const bodyFragment = /* glsl */ `
   uniform vec3 uSun;       // toward the Sun, scene axes
   uniform vec3 uSunLocal;  // the same in the body's own axes
+  uniform mat3 uTurn;      // the body's own axes to the scene's
+  uniform vec3 uInvScale2;
   uniform vec3 uA;
   uniform vec3 uB;
-  uniform vec3 uRim;
   uniform float uBand;
   uniform float uClouds;
   uniform float uPolar;    // pole radius over equator radius
   uniform float uRinged;
+  uniform float uCraters;
+  uniform float uRays;
+  uniform float uSmooth;
+  uniform float uSeed;
+  uniform float uSoft;     // how far the air carries light past the terminator
   varying vec3 vLocal;
   varying vec3 vNormalW;
   varying vec3 vPosW;
   ${noise}
   ${rings}
+  ${craterGlsl}
 
   void main() {
     vec3 p = normalize(vLocal);
@@ -115,6 +251,8 @@ const bodyFragment = /* glsl */ `
     vec3 v = normalize(cameraPosition - vPosW);
     float mu = max(dot(n, v), 0.0);
     float lat = asin(clamp(p.y, -1.0, 1.0));
+    float px = length(fwidth(p));
+    float mare = 0.0;
     vec3 col;
 
   #if STYLE == ${STAR}
@@ -128,17 +266,22 @@ const bodyFragment = /* glsl */ `
   #endif
 
   #if STYLE == ${ROCK}
-    float maria = smoothstep(0.47, 0.58, fbm(p * 1.8 + 3.0));
-    col = mix(uB, uA, maria) * (0.72 + 0.5 * fbm(p * 14.0)) + 0.1 * smoothstep(0.62, 0.74, fbm(p * 7.0 + 31.0));
+    mare = smoothstep(0.47, 0.58, fbm(p * 1.8 + 3.0));
+    col = mix(uB, uA, mare) * (0.72 + 0.5 * fbm(p * 14.0)) + 0.1 * smoothstep(0.62, 0.74, fbm(p * 7.0 + 31.0));
+    col *= 1.0 + 0.22 * detail(p + 7.0, 60.0, px);
   #elif STYLE == ${CLOUD}
     col = mix(uA, uB, fbm(vec3(p.x * 2.0, p.y * 6.0, p.z * 2.0) + fbm(p * 3.0)));
   #elif STYLE == ${MARS}
-    col = mix(uB, uA, smoothstep(0.45, 0.62, fbm(p * 2.4 + 5.0))) * (0.84 + 0.32 * fbm(p * 12.0));
+    float dark = smoothstep(0.45, 0.62, fbm(p * 2.4 + 5.0) + 0.06 * detail(p, 24.0, px));
+    col = mix(uB, uA, dark) * (0.84 + 0.32 * fbm(p * 12.0)) * (1.0 + 0.2 * detail(p + 3.0, 40.0, px));
     col = mix(col, vec3(0.93, 0.92, 0.9), smoothstep(0.9, 0.94, abs(p.y) + 0.05 * (fbm(p * 9.0) - 0.5)));
   #elif STYLE == ${BANDS}
-    float b = sin(lat * uBand + (fbm(p * 3.0 + 9.0) - 0.5) * 2.5);
-    float fine = fbm(vec3(p.x * 4.0, p.y * 40.0, p.z * 4.0));
-    col = mix(uA, uB, clamp(0.5 + 0.35 * b + 0.3 * (fine - 0.5), 0.0, 1.0));
+    // The bands' edges stirred into eddies, and fine streaks along them.
+    vec3 stretched = vec3(p.x * 4.0, p.y * 40.0, p.z * 4.0);
+    float eddies = detail(stretched * 0.5 + 2.0, 1.0, length(fwidth(stretched)) * 0.5);
+    float b = sin(lat * uBand + (fbm(p * 3.0 + 9.0) - 0.5) * 2.5 + 0.9 * eddies);
+    float fine = fbm(stretched) + 0.35 * detail(stretched, 4.0, length(fwidth(stretched)));
+    col = mix(uA, uB, clamp(0.5 + 0.42 * b + 0.3 * (fine - 0.5), 0.0, 1.0));
     #ifdef SPOT
       // A great red oval near 22° south.
       const float sLat = -0.384;
@@ -155,14 +298,39 @@ const bodyFragment = /* glsl */ `
     col = mix(col, vec3(0.95), uClouds * smoothstep(0.66, 0.74, fbm(vec3(p.x * 3.0, p.y * 18.0, p.z * 3.0) + 4.0)));
   #endif
 
+  #ifdef CRATERS
+    // Craters, in the round body's own axes (p), then tilted into the scene
+    // the way the body's normals are. The Sun is taken into the same axes,
+    // so the terminator stays where the real shape puts it.
+    vec3 invS = sqrt(uInvScale2);
+    vec3 sunP = normalize(uSunLocal * invS);
+    float e = dot(p, sunP);
+    vec3 sunT = sunP - p * e;
+    float tanE = e / max(length(sunT), 1e-4);
+    sunT /= max(length(sunT), 1e-4);
+    vec3 g = vec3(0.0);
+    float bright = 0.0;
+    float shade = 1.0;
+    craters(p, px, uCraters * (1.0 - uSmooth * mare), uSeed, 5, sunT, tanE, g, bright, shade);
+    rays(p, px, uRays, uSeed, sunT, tanE, g, bright, shade);
+    col = mix(col, max(col, uB) * 1.4, clamp(bright, 0.0, 1.0)); // fresh ground is bright
+    // Past the terminator the ground is in the night, whatever way a wall
+    // faces; only rims right at the edge still catch the Sun.
+    shade *= smoothstep(-0.03 - uSoft, 0.01, e);
+    n = normalize(uTurn * (normalize(p - (g - p * dot(g, p))) * invS));
+  #endif
+
     float mu0 = dot(n, uSun);
+    // Air carries a little light past the terminator; without it the edge is sharp.
+    float m0 = clamp((mu0 + uSoft) / (1.0 + uSoft), 0.0, 1.0);
   #if STYLE == ${ROCK}
     // Dusty ground (Lommel-Seeliger), as for the Moon in the sky.
-    float m0 = max(mu0, 0.0);
     float light = clamp(1.6 * m0 / (m0 + mu + 0.001), 0.0, 1.0);
   #else
-    float light = pow(max(mu0, 0.0), 0.8) * (0.62 + 0.38 * mu);
-    col += uRim * pow(1.0 - mu, 4.0) * clamp(mu0 + 0.25, 0.0, 1.0) * 0.5;
+    float light = pow(m0, 0.8) * (0.62 + 0.38 * mu);
+  #endif
+  #ifdef CRATERS
+    light *= shade;
   #endif
 
     // The rings' shadow on the planet: where the line to the Sun crosses them.
@@ -232,12 +400,94 @@ const glowFragment = /* glsl */ `
   }
 `;
 
+// The Sun's light for the glow (layer 1, see bloom.js): only a ring at its
+// edge, so the glow spills outward and the drawn surface stays readable.
+const glowSourceFragment = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    float r = length(vUv * 2.0 - 1.0) * 4.0;
+    float ring = smoothstep(0.94, 1.0, r) * (1.0 - smoothstep(1.0, 1.08, r));
+    gl_FragColor = vec4(vec3(1.0, 0.86, 0.66) * 0.3 * ring, 1.0);
+  }
+`;
+
+// Small moons: plain colour, lightly cratered when they are big enough on
+// screen. They are not turned, so their own axes are the scene's.
 const moonFragment = /* glsl */ `
   uniform vec3 uSun;
   uniform vec3 uColour;
+  uniform float uCraters;
+  uniform float uSeed;
+  varying vec3 vLocal;
   varying vec3 vNormalW;
+  ${noise}
+  ${craterGlsl}
   void main() {
-    gl_FragColor = vec4(uColour * (max(dot(normalize(vNormalW), uSun), 0.0) + 0.015), 1.0);
+    vec3 n = normalize(vNormalW);
+    vec3 col = uColour;
+    float shade = 1.0;
+    vec3 p = normalize(vLocal);
+    float px = length(fwidth(p));
+    if (uCraters > 0.0 && px < 0.05) {
+      float e = dot(p, uSun);
+      vec3 sunT = uSun - p * e;
+      float tanE = e / max(length(sunT), 1e-4);
+      sunT /= max(length(sunT), 1e-4);
+      vec3 g = vec3(0.0);
+      float bright = 0.0;
+      craters(p, px, uCraters, uSeed, 3, sunT, tanE, g, bright, shade);
+      col *= (0.82 + 0.36 * fbm(p * 3.0 + uSeed)) * (1.0 + 0.6 * bright);
+      n = normalize(p - (g - p * dot(g, p)));
+    }
+    gl_FragColor = vec4(col * (max(dot(n, uSun), 0.0) * shade + 0.015), 1.0);
+  }
+`;
+
+// The atmosphere: a shell a little bigger than the body, drawn over it and
+// past its edge. Worked in the round body's own axes (where the body is the
+// unit sphere) from where the camera's ray passes: air thins exponentially
+// with height, so a ray that grazes the edge crosses far more of it than one
+// that looks straight down, and the limb glows. The air is lit where the
+// Sun is up below it, fading past the terminator; haze throws more light
+// forward, so a body seen against the Sun gets a bright ring.
+const airVertex = /* glsl */ `
+  uniform float uTop;
+  varying vec3 vP;
+  void main() {
+    vP = position * uTop;
+    gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+  }
+`;
+
+const airFragment = /* glsl */ `
+  uniform vec3 uCamP;     // the camera, in the body's own round axes
+  uniform vec3 uSunP;     // toward the Sun, the same
+  uniform vec3 uColour;
+  uniform float uH;       // how fast it thins: height over the radius
+  uniform float uTau;     // how much it scatters straight up
+  uniform float uG;       // how much it throws forward
+  uniform float uSoft;
+  varying vec3 vP;
+
+  void main() {
+    vec3 d = normalize(vP - uCamP);
+    float along = -dot(uCamP, d);
+    vec3 nearest = uCamP + d * along; // where the ray passes the centre closest
+    float b = length(nearest);
+    float column;                      // air on the ray, in columns straight up
+    vec3 at;                           // where that air mostly is
+    if (b < 1.0 && along > 0.0) {      // the ray reaches the ground
+      at = uCamP + d * (along - sqrt(1.0 - b * b));
+      column = min(1.0 / max(dot(at, -d), 1e-3), sqrt(1.5708 / uH));
+    } else {
+      at = nearest / b;
+      column = exp(-(b - 1.0) / uH) * sqrt(6.2832 * b / uH);
+    }
+    float sunUp = dot(at, uSunP);
+    float lit = smoothstep(-uSoft - 0.1, uSoft + 0.1, sunUp);
+    float c = dot(d, uSunP);
+    float phase = (1.0 - uG * uG) / pow(1.0 + uG * uG - 2.0 * uG * c, 1.5);
+    gl_FragColor = vec4(uColour * (1.0 - exp(-uTau * column)) * lit * min(phase, 6.0) * 0.6, 1.0);
   }
 `;
 
@@ -262,37 +512,83 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   let move = null; // the camera's flight in or out
   let phase = 'off';
 
-  function sphereMaterial(look, b) {
+  const camP = new THREE.Vector3();
+  const sunP = new THREE.Vector3();
+  const turn = new THREE.Matrix3();
+  const seedOf = (name) => Object.keys(BODIES).indexOf(name) * 7.3;
+
+  function sphereMaterial(name, look, b) {
     const k = b.polar / b.eq;
     const j = (b.eq2 || b.eq) / b.eq;
     return new THREE.ShaderMaterial({
-      defines: { STYLE: look.style, ...(look.spot ? { SPOT: 1 } : {}) },
+      defines: { STYLE: look.style, ...(look.spot ? { SPOT: 1 } : {}), ...(look.craters ? { CRATERS: 1 } : {}) },
       uniforms: {
         uSun: { value: sunW },
         uSunLocal: { value: sunLocal },
+        uTurn: { value: turn },
         uA: { value: new THREE.Vector3(...(look.a || [1, 1, 1])) },
         uB: { value: new THREE.Vector3(...(look.b || [1, 1, 1])) },
-        uRim: { value: new THREE.Vector3(...(look.rim || [0, 0, 0])) },
         uBand: { value: look.band || 0 },
         uClouds: { value: look.clouds || 0 },
         uPolar: { value: k },
         uRinged: { value: b.rings ? 1 : 0 },
         uInvScale2: { value: new THREE.Vector3(1, 1 / (k * k), 1 / (j * j)) },
+        uCraters: { value: look.craters || 0 },
+        uRays: { value: look.rays || 0 },
+        uSmooth: { value: look.smooth || 0 },
+        uSeed: { value: seedOf(name) },
+        uSoft: { value: look.air ? look.air.soft : 0 },
       },
       vertexShader: bodyVertex,
       fragmentShader: bodyFragment,
     });
   }
 
+  // What hides the bright things behind it from the glow (layer 1, see
+  // bloom.js): a black copy that moves with the object.
+  function blocker(object, black) {
+    const copy = new THREE.Mesh(object.geometry, black);
+    copy.layers.set(1);
+    object.add(copy);
+  }
+
   function build(name) {
     const b = BODIES[name];
+    const look = LOOKS[name];
     const k = b.polar / b.eq;
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), sphereMaterial(LOOKS[name], b));
+    const j = (b.eq2 || b.eq) / b.eq;
+    const black = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), sphereMaterial(name, look, b));
     // x is the prime meridian, y the pole, z the other way along the
     // equator: Haumea's long axis lies along x.
-    mesh.scale.set(1, k, (b.eq2 || b.eq) / b.eq);
+    mesh.scale.set(1, k, j);
     scene.add(mesh);
+    if (name !== 'Sun') blocker(mesh, black);
     const extras = [];
+
+    if (look.air) {
+      const top = 1 + 7 * look.air.height;
+      const air = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), new THREE.ShaderMaterial({
+        uniforms: {
+          uCamP: { value: camP },
+          uSunP: { value: sunP },
+          uColour: { value: new THREE.Vector3(...look.air.colour) },
+          uH: { value: look.air.height },
+          uTau: { value: look.air.tau },
+          uG: { value: look.air.g },
+          uSoft: { value: look.air.soft },
+          uTop: { value: top },
+        },
+        vertexShader: airVertex,
+        fragmentShader: airFragment,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+      }));
+      air.scale.setScalar(top);
+      air.renderOrder = 0.5; // over the body, under the rings
+      mesh.add(air);
+    }
 
     // The spin axis, poking out at both poles.
     const tip = 1 + 0.4 / k;
@@ -316,6 +612,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       ring.rotation.x = -Math.PI / 2; // into the equator, which the body's squash leaves alone
       ring.renderOrder = 1;
       mesh.add(ring);
+      blocker(ring, black);
       extras.push(ring);
       frame = outer * 1.05;
     }
@@ -325,6 +622,11 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
         vertexShader: glowVertex, fragmentShader: glowFragment, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       }));
       glow.renderOrder = 2;
+      const source = new THREE.Mesh(glow.geometry, new THREE.ShaderMaterial({
+        vertexShader: glowVertex, fragmentShader: glowSourceFragment, transparent: true, depthTest: false, blending: THREE.AdditiveBlending,
+      }));
+      source.layers.set(1);
+      glow.add(source);
       scene.add(glow);
       extras.push(glow);
     }
@@ -347,12 +649,19 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     }
 
     const moons = (MOONS[name] || []).map((m, i) => {
-      const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
-        uniforms: { uSun: { value: sunW }, uColour: { value: new THREE.Vector3(...MOON_COLOURS[m.name]) }, uInvScale2: { value: new THREE.Vector3(1, 1, 1) } },
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
+        uniforms: {
+          uSun: { value: sunW },
+          uColour: { value: new THREE.Vector3(...MOON_COLOURS[m.name]) },
+          uInvScale2: { value: new THREE.Vector3(1, 1, 1) },
+          uCraters: { value: MOON_CRATERS[m.name] ?? 0.6 },
+          uSeed: { value: 31.7 + Object.keys(MOON_COLOURS).indexOf(m.name) * 5.9 },
+        },
         vertexShader: bodyVertex,
         fragmentShader: moonFragment,
       }));
       scene.add(sphere);
+      blocker(sphere, black);
       const orbit = turn(m, (sys) => sys.moons[i]);
       const el = document.createElement('span');
       el.className = 'label label--planet';
@@ -361,7 +670,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       return { m, sphere, orbit, el };
     });
     const reach = Math.max(frame, ...moons.map(({ m }) => Math.hypot(...m.r) / b.eq));
-    return { name, R: b.eq, mesh, moons, extras, frame, reach, offset };
+    return { name, R: b.eq, mesh, moons, extras, frame, reach, offset, invS: new THREE.Vector3(1, 1 / k, 1 / j) };
   }
 
   function dispose() {
@@ -476,6 +785,8 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     const seen = seenFrom(body.name, new Date(ms));
     if (seen.sun) sunW.copy(toScene(seen.sun)).normalize();
     sunLocal.copy(sunW).applyQuaternion(turnBack.copy(body.mesh.quaternion).invert());
+    turn.setFromMatrix4(basis);
+    sunP.copy(sunLocal).multiply(body.invS).normalize();
     for (const ring of body.extras) {
       if (ring.material.uniforms && ring.material.uniforms.uPole) ring.material.uniforms.uPole.value.copy(toScene(ax.z));
       if (body.name === 'Sun') ring.quaternion.copy(camera.quaternion);
@@ -489,6 +800,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     else camera.clearViewOffset();
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
+    camP.copy(camera.position).sub(body.mesh.position).applyQuaternion(turnBack).multiply(body.invS);
 
     const perPixel = (2 * Math.tan((camera.fov * RAD) / 2)) / size.h;
     const show = fade(now);

@@ -7,6 +7,7 @@ import {
 } from './sky.js';
 import { DWARF_PLANETS, PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn, sunOn } from './planets.js';
 import { createCloseup } from './closeup.js';
+import { createBloom } from './bloom.js';
 
 // In the sky view the camera sits beside the Sun and its distance from it is
 // the zoom: closer means a narrower field of view. The stars are 1000 units
@@ -30,7 +31,7 @@ function skyFov(distance) {
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const toVec3 = (a) => new THREE.Vector3(a[0], a[1], a[2]);
 
-const starVertex = /* glsl */ `
+const starCommon = /* glsl */ `
   attribute vec3 aSky;
   attribute vec3 aSpace;
   attribute vec3 aColor;
@@ -41,24 +42,64 @@ const starVertex = /* glsl */ `
   uniform float uPixelRatio;
   uniform float uZoom;
   uniform float uScale;
+
+  // In 3D a star's brightness comes from its true luminosity and how far
+  // the camera is from it: m = M + 5 log10(d / 10 parsecs). The view is
+  // then exposed 4 magnitudes longer, like a camera, so that stars seen
+  // from hundreds of parsecs away still show; their order is unchanged.
+  float magnitude(vec4 mv) {
+    float parsecs = max(length(mv.xyz) / uScale, 0.01);
+    float fromHere = aAbsMag + 5.0 * (log2(parsecs) / log2(10.0) - 1.0) - 4.0;
+    return mix(aMag, fromHere, uMix);
+  }
+  float pointSize(float m) {
+    return clamp(2.6 * pow(10.0, -0.15 * (m - 6.5)) * uZoom, 1.5, 28.0);
+  }
+`;
+
+const starVertex = /* glsl */ `
+  ${starCommon}
   varying vec3 vColor;
   varying float vAlpha;
 
   void main() {
     vec3 pos = mix(aSky, aSpace, uMix);
     vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-    // In 3D a star's brightness comes from its true luminosity and how far
-    // the camera is from it: m = M + 5 log10(d / 10 parsecs). The view is
-    // then exposed 4 magnitudes longer, like a camera, so that stars seen
-    // from hundreds of parsecs away still show; their order is unchanged.
-    float parsecs = max(length(mv.xyz) / uScale, 0.01);
-    float fromHere = aAbsMag + 5.0 * (log2(parsecs) / log2(10.0) - 1.0) - 4.0;
-    float m = mix(aMag, fromHere, uMix);
-    float size = 2.6 * pow(10.0, -0.15 * (m - 6.5)) * uZoom;
-    gl_PointSize = clamp(size, 1.5, 28.0) * uPixelRatio;
+    float m = magnitude(mv);
+    gl_PointSize = pointSize(m) * uPixelRatio;
     vAlpha = clamp(0.35 + 0.65 * pow(10.0, -0.4 * (m - 3.5)), 0.3, 1.0) * mix(1.0, aKnown, uMix);
     vColor = aColor;
     gl_Position = projectionMatrix * mv;
+  }
+`;
+
+// The same stars and planets for the glow (bloom.js): only what is brighter
+// than magnitude 1.5 glows, more the brighter, which is the twenty or so
+// brightest stars and the bright planets. Not in 3D, where brightness is
+// made up to show far stars. The rest are moved off screen.
+const glowStarVertex = /* glsl */ `
+  ${starCommon}
+  uniform float uGlowScale; // the glow picture's size over the screen's
+  varying vec3 vColor;
+  varying float vGlow;
+
+  void main() {
+    vec4 mv = modelViewMatrix * vec4(mix(aSky, aSpace, uMix), 1.0);
+    float m = magnitude(mv);
+    vGlow = clamp(0.9 * (1.5 - m), 0.0, 4.0) * (1.0 - uMix);
+    vColor = aColor;
+    gl_PointSize = max(0.3 * pointSize(m) * uPixelRatio * uGlowScale, 2.0);
+    gl_Position = vGlow > 0.0 ? projectionMatrix * mv : vec4(0.0, 0.0, 2.0, 1.0);
+  }
+`;
+
+const glowStarFragment = /* glsl */ `
+  varying vec3 vColor;
+  varying float vGlow;
+
+  void main() {
+    float d = length(gl_PointCoord - 0.5) * 2.0;
+    gl_FragColor = vec4(vColor * vGlow * exp(-4.0 * d * d), 1.0);
   }
 `;
 
@@ -151,6 +192,25 @@ const sunFragment = /* glsl */ `
     vec3 disc = vec3(1.0, 0.93, 0.8) * (0.6 + 0.4 * sqrt(max(0.0, 1.0 - r * r)));
     float glow = 0.45 * exp(-2.5 * max(r - 1.0, 0.0)) * (1.0 - smoothstep(0.6, 1.0, d));
     gl_FragColor = vec4(mix(vec3(1.0, 0.78, 0.5), disc, edge), max(edge, glow) * uFade);
+  }
+`;
+
+// For the glow (bloom.js): the Sun's disc, far brighter than anything else,
+// and the Moon's as a black disc, so it hides what is behind it.
+const sunGlowFragment = /* glsl */ `
+  uniform float uFade;
+  varying vec2 vUv;
+  void main() {
+    float r = length(vUv * 2.0 - 1.0) * 3.0;
+    gl_FragColor = vec4(vec3(1.0, 0.88, 0.7) * 4.0 * (1.0 - smoothstep(0.9, 1.0, r)) * uFade, 1.0);
+  }
+`;
+
+const moonBlockFragment = /* glsl */ `
+  varying vec2 vUv;
+  void main() {
+    if (length(vUv * 2.0 - 1.0) > 1.0) discard;
+    gl_FragColor = vec4(0.0, 0.0, 0.0, 1.0);
   }
 `;
 
@@ -288,20 +348,25 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   scene.add(planetPoints);
 
   // Trails: where each planet was over the last TRAIL_DAYS, fading with age,
-  // so the movement shows even with time stopped, loops included.
-  const trailPos = new THREE.BufferAttribute(new Float32Array(n * TRAIL_STEPS * 6), 3);
-  const trailCol = new Float32Array(n * TRAIL_STEPS * 8);
+  // so the movement shows even with time stopped, loops included. The points
+  // are at fixed times a step apart and kept from frame to frame, so a
+  // running clock works out only the new ones; the two ends are exact.
+  const STEP_MS = (TRAIL_DAYS * DAY_MS) / TRAIL_STEPS;
+  const SEGMENTS = TRAIL_STEPS + 1;
+  const trailPos = new THREE.BufferAttribute(new Float32Array(n * SEGMENTS * 6), 3);
+  const trailCol = new THREE.BufferAttribute(new Float32Array(n * SEGMENTS * 8), 4);
   for (let p = 0; p < n; p++) {
-    for (let s = 0; s < TRAIL_STEPS; s++) {
-      for (let end = 0; end < 2; end++) {
-        const v = (p * TRAIL_STEPS + s) * 2 + end;
-        trailCol.set([...planetColours[p], 0.4 * ((s + end) / TRAIL_STEPS) ** 1.5], v * 4);
-      }
-    }
+    for (let v = 0; v < SEGMENTS * 2; v++) trailCol.array.set(planetColours[p], ((p * SEGMENTS * 2) + v) * 4);
   }
   const trailGeom = new THREE.BufferGeometry();
   trailGeom.setAttribute('position', trailPos);
-  trailGeom.setAttribute('color', new THREE.BufferAttribute(trailCol, 4));
+  trailGeom.setAttribute('color', trailCol);
+  const steps = new Map(); // step number → where every planet was then
+  const pointsAt = (ms) => planetsOn(new Date(ms)).map((p) => skyPoint(p.eq));
+  function stepPoints(k) {
+    if (!steps.has(k)) steps.set(k, pointsAt(k * STEP_MS));
+    return steps.get(k);
+  }
   const trails = new THREE.LineSegments(trailGeom, new THREE.LineBasicMaterial({
     vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
   }));
@@ -339,6 +404,38 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   let sunWidth = 0;
   let sunPx = 0;
 
+  // ── The glow's own copies, on layer 1 (bloom.js): the bright stars and
+  // planets, the Sun's disc, and the Moon as a black disc in front. Each is a
+  // child of what it copies, so it moves and hides with it. ──
+  const glowStars = new THREE.ShaderMaterial({
+    uniforms: { ...starUniforms, uGlowScale: { value: 0.5 } },
+    vertexShader: glowStarVertex,
+    fragmentShader: glowStarFragment,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const glowCopy = (parent, copy, order) => {
+    copy.layers.set(1);
+    copy.frustumCulled = false;
+    copy.renderOrder = order;
+    parent.add(copy);
+  };
+  glowCopy(stars, new THREE.Points(starGeom, glowStars), 0);
+  glowCopy(planetPoints, new THREE.Points(planetGeom, glowStars), 0);
+  glowCopy(sun, new THREE.Mesh(sun.geometry, new THREE.ShaderMaterial({
+    uniforms: sunUniforms, vertexShader: moonVertex, fragmentShader: sunGlowFragment,
+    transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
+  })), 1);
+  glowCopy(moon, new THREE.Mesh(moon.geometry, new THREE.ShaderMaterial({
+    vertexShader: moonVertex, fragmentShader: moonBlockFragment, transparent: true, depthTest: false, depthWrite: false,
+  })), 2);
+  // The bloom around bright things (bloom.js), on computers only: on a phone
+  // it added more than a quarter to each frame, and doubled the Sun's close-up.
+  const glow = window.matchMedia('(pointer: fine)').matches && Math.min(window.innerWidth, window.innerHeight) >= 500;
+  const bloom = glow ? createBloom(renderer) : null;
+
   const bodyLabel = (name) => {
     const el = document.createElement('span');
     el.className = 'label label--planet';
@@ -352,30 +449,47 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   const bodyLabels = { Sun: sunSkyLabel, Moon: moonLabel, ...Object.fromEntries(wanderers.map((name, i) => [name, planetLabels[i]])) };
 
   let time = 0;
+  let dirty = true; // something changed that a moved camera would not show
   function setTime(ms) {
     time = Math.min(VALID_TO, Math.max(VALID_FROM, ms));
-    planetsOn(new Date(time)).forEach((p, i) => {
+    dirty = true;
+    const head = planetsOn(new Date(time)).map((p, i) => {
       const at = skyPoint(p.eq);
       planetSky.array.set(at, i * 3);
       planetMag.array[i] = p.mag;
       planetLabels[i].at.fromArray(at);
+      return at;
     });
     planetSky.needsUpdate = true;
     planetMag.needsUpdate = true;
 
-    let prev = null;
-    for (let s = 0; s <= TRAIL_STEPS; s++) {
-      const then = planetsOn(new Date(time - TRAIL_DAYS * DAY_MS * (1 - s / TRAIL_STEPS))).map((p) => skyPoint(p.eq));
-      if (prev) {
-        for (let p = 0; p < n; p++) {
-          const v = (p * TRAIL_STEPS + s - 1) * 2;
-          trailPos.array.set(prev[p], v * 3);
-          trailPos.array.set(then[p], v * 3 + 3);
-        }
+    // The trail's times: its exact start, the fixed steps inside, now.
+    const from = time - TRAIL_DAYS * DAY_MS;
+    const first = Math.floor(from / STEP_MS) + 1;
+    const last = Math.ceil(time / STEP_MS) - 1;
+    for (const k of steps.keys()) if (k < first || k > last) steps.delete(k);
+    const times = [from];
+    const points = [pointsAt(from)];
+    for (let k = first; k <= last; k++) {
+      times.push(k * STEP_MS);
+      points.push(stepPoints(k));
+    }
+    times.push(time);
+    points.push(head);
+    for (let p = 0; p < n; p++) {
+      for (let s = 0; s < SEGMENTS; s++) {
+        const v = (p * SEGMENTS + s) * 2;
+        const a = Math.min(s, times.length - 2); // spare segments sit on the last point, unseen
+        const b = Math.min(s + 1, times.length - 1);
+        trailPos.array.set(points[a][p], v * 3);
+        trailPos.array.set(points[b][p], v * 3 + 3);
+        const fade = (t) => (s < times.length - 1 ? 0.4 * (1 - (time - t) / (TRAIL_DAYS * DAY_MS)) ** 1.5 : 0);
+        trailCol.array[v * 4 + 3] = fade(times[a]);
+        trailCol.array[v * 4 + 7] = fade(times[b]);
       }
-      prev = then;
     }
     trailPos.needsUpdate = true;
+    trailCol.needsUpdate = true;
 
     const m = moonOn(new Date(time));
     moonSky.fromArray(skyPoint(m.eq));
@@ -604,6 +718,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   let drawStart = 0;
 
   function showFigure(lines, index) {
+    dirty = true;
     lines.geometry.dispose();
     lines.visible = index >= 0;
     lines.geometry = index >= 0 ? lineGeometry(figures[index].pairs) : new THREE.BufferGeometry();
@@ -661,6 +776,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
       controls.enabled = true;
       controls.update();
       markBody(null);
+      dirty = true;
       if (next) next();
     });
   }
@@ -702,8 +818,10 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   });
 
   let pointer = null;
+  let pointerMoved = false;
   renderer.domElement.addEventListener('pointermove', (e) => {
     pointer = e.pointerType === 'mouse' && e.buttons === 0 ? { x: e.clientX, y: e.clientY } : null;
+    pointerMoved = true;
   });
   renderer.domElement.addEventListener('pointerleave', () => { pointer = null; });
 
@@ -744,6 +862,12 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
 
   // ── Frame loop ──
   const size = { w: window.innerWidth, h: window.innerHeight };
+  // Style writes make the browser restyle the page, so a label is only
+  // touched when its value changes.
+  function put(el, opacity, transform) {
+    if (el.shownOpacity !== opacity) el.style.opacity = el.shownOpacity = opacity;
+    if (transform && el.shownTransform !== transform) el.style.transform = el.shownTransform = transform;
+  }
   function placeLabels(now) {
     const mix = starUniforms.uMix.value;
     const sky = 1 - close.fade(now); // the sky's labels fade out in a close-up
@@ -751,26 +875,23 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
       const el = labels[i];
       const show = (i === selected ? 1 : 1 - mix) * sky;
       v.copy(f.labelSky).lerp(f.centroid, mix).applyMatrix4(camera.matrixWorldInverse);
-      if (show < 0.02 || v.z >= 0) { el.style.opacity = '0'; return; }
+      if (show < 0.02 || v.z >= 0) { put(el, '0'); return; }
       v.applyMatrix4(camera.projectionMatrix);
-      el.style.opacity = String(show);
-      el.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(-50%, -50%)`;
+      put(el, String(show), `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(-50%, -50%)`);
     });
     for (const { el, at: p } of Object.values(bodyLabels)) {
       v.copy(p).applyMatrix4(camera.matrixWorldInverse);
-      if (mix > 0.98 || v.z >= 0) { el.style.opacity = '0'; continue; }
+      if (mix > 0.98 || v.z >= 0) { put(el, '0'); continue; }
       v.applyMatrix4(camera.projectionMatrix);
       const gap = el === moonLabel.el ? moonPx / 2 + 6 : el === sunSkyLabel.el ? sunPx / 2 + 6 : 12;
-      el.style.opacity = String((1 - mix) * sky);
-      el.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(${gap}px, -50%)`;
+      put(el, String((1 - mix) * sky), `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(${gap}px, -50%)`);
     }
     v.set(0, 0, 0).applyMatrix4(camera.matrixWorldInverse);
     if (mix < 0.5 || v.z >= 0) {
-      sunLabel.style.opacity = '0';
+      put(sunLabel, '0');
     } else {
       v.applyMatrix4(camera.projectionMatrix);
-      sunLabel.style.opacity = String((mix - 0.5) * 2 * sky);
-      sunLabel.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(-50%, -50%)`;
+      put(sunLabel, String((mix - 0.5) * 2 * sky), `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(-50%, -50%)`);
     }
   }
 
@@ -809,6 +930,8 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     sunUniforms.uFade.value = 1 - mix;
   }
 
+  const lastView = new THREE.Matrix4();
+  const lastProjection = new THREE.Matrix4();
   function frame(now) {
     requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - lastFrame) / 1000);
@@ -843,13 +966,24 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     trails.visible = trails.material.opacity > 0 && !close.active;
     planetPoints.visible = !close.active;
 
+    let drawing = false; // the picked figure still drawing itself
     if (selected >= 0) {
       const segments = figures[selected].pairs.length;
       const perSecond = Math.max(segments / 1.6, 8);
-      pickedLines.material.uniforms.uProgress.value = reduceMotion.matches ? 1e6 : ((now - drawStart) / 1000) * perSecond;
+      const progress = reduceMotion.matches ? 1e6 : ((now - drawStart) / 1000) * perSecond;
+      pickedLines.material.uniforms.uProgress.value = progress;
+      drawing = progress < segments + 1;
     }
 
-    const next = pointer && !tween && mode !== 'close' ? pickAt(pointer.x, pointer.y, 18) : -1;
+    camera.updateMatrixWorld();
+    const moved = !camera.matrixWorld.equals(lastView) || !camera.projectionMatrix.equals(lastProjection);
+
+    // The figure under the pointer, worked out again only when the pointer
+    // or the view has moved.
+    let next = hovered;
+    if (!pointer || tween || mode === 'close') next = -1;
+    else if (pointerMoved || moved) next = pickAt(pointer.x, pointer.y, 18);
+    pointerMoved = false;
     if (next !== hovered) {
       hovered = next;
       showFigure(hoverLines, hovered === selected ? -1 : hovered);
@@ -857,7 +991,12 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
       labels.forEach((el, i) => el.classList.toggle('is-hover', i === hovered));
     }
 
-    camera.updateMatrixWorld();
+    // When nothing moves or changes, the last frame still stands: skip it.
+    if (!(moved || dirty || tween || playing || close.active || drawing)) return;
+    dirty = false;
+    lastView.copy(camera.matrixWorld);
+    lastProjection.copy(camera.projectionMatrix);
+
     placeMoon();
     placeSun();
     placeLabels(now);
@@ -867,6 +1006,19 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
       renderer.clearDepth();
       renderer.render(close.scene, close.camera);
       renderer.autoClear = true;
+    }
+    // The glow: in the sky view, and in the Sun's close-up.
+    if (bloom && (starUniforms.uMix.value < 0.999 || close.name === 'Sun')) {
+      bloom.begin();
+      camera.layers.set(1);
+      renderer.render(scene, camera);
+      camera.layers.set(0);
+      if (close.active) {
+        close.camera.layers.set(1);
+        renderer.render(close.scene, close.camera);
+        close.camera.layers.set(0);
+      }
+      bloom.end();
     }
   }
   requestAnimationFrame(frame);
@@ -878,6 +1030,8 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     starUniforms.uPixelRatio.value = renderer.getPixelRatio();
     renderer.setSize(size.w, size.h);
+    if (bloom) bloom.setSize();
+    dirty = true;
   });
 
   return {

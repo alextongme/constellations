@@ -15,7 +15,9 @@
 // card waits for the narrator to finish. A clip that is missing or will not
 // load shows the fact in the card instead and leaves it on its reading-time
 // clock, so the show runs the same with or without sound.
-// Music (tour-music.js) plays underneath and dips while the narrator talks.
+// Music (tour-music.js) is already playing from the page; the show turns it
+// into the show's piece without starting it again, and it dips while the
+// narrator talks.
 // While a card is up the camera drifts, a slow turn and push in, so the
 // picture never sits still.
 // The show carries on out of sight (frames.js): switch desktops and the
@@ -27,6 +29,7 @@ import { everyFrame } from './frames.js';
 import CAPTIONS from '../data/captions.json';
 
 const SPLASH_MS = 3200;
+const FIRST_LINE_MS = 2000; // quiet before "Buckle up", for the title card's rise and boom
 const BEAT_MS = 800; // quiet between one line and the next, after its echo
 const VOICE_GAP_MS = 900; // a beat of quiet after a card's last line
 const SOUND_KEY = 'constellations:sound';
@@ -71,6 +74,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   let voiceMs = 0; // the length of the line being said, once known
   let factDue = 0; // when, after landing, the fact and its beat are over
   let clock = 0; // show time, which stops while paused
+  let firstLineAt = 0; // the clock before which the narrator stays quiet
   let soundOn = true;
   try { soundOn = localStorage.getItem(SOUND_KEY) !== 'off'; } catch {}
   voice.muted = !soundOn;
@@ -104,7 +108,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   // The next line starts a beat after the last, and a fact only once the
   // camera has landed.
   function next() {
-    if (line || !lines.length || paused || clock < quietAt + BEAT_MS) return;
+    if (line || !lines.length || paused || clock < quietAt + BEAT_MS || clock < firstLineAt) return;
     if (lines[0].landed && phase !== 'here') return;
     line = lines.shift();
     lineAt = clock;
@@ -115,6 +119,16 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   function play() {
     const l = line;
     if (l && !paused) voice.play().catch((e) => { if (e.name !== 'AbortError') finish(l); });
+  }
+  // The first line waits for the title card, but Safari lets the voice play
+  // later only if it has played inside the click, so it plays here, silent,
+  // and stops at once.
+  function unlockVoice() {
+    voice.muted = true;
+    voice.src = clip(INTRO_VOICE[0]);
+    voice.play()
+      .then(() => { if (!line) voice.pause(); }, () => {})
+      .finally(() => { voice.muted = !soundOn; });
   }
   function reveal(l) {
     if (l.shown) return;
@@ -159,7 +173,9 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     text.textContent = l.cues[i][1];
     text.classList.add('is-on');
     if (!reduceMotion.matches) {
-      text.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 350, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+      // translate, not transform: transform would replace the centring
+      // translateX(-50%) for the length of the animation.
+      text.animate([{ opacity: 0, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: 350, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
     }
   }
 
@@ -282,13 +298,21 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     else play();
   }
 
+  // Two Sound buttons, the page's and the show's, set the same thing.
   function setSound(on) {
     soundOn = on;
     voice.muted = !on;
     music.setOn(on);
-    $('tour-sound').setAttribute('aria-pressed', String(on));
+    if (on) music.play(); // inside the click, so the browser lets it play
+    for (const id of ['sound', 'tour-sound']) $(id).setAttribute('aria-pressed', String(on));
     try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch {}
   }
+
+  // The music starts as the page opens where the browser allows sound before
+  // a click (most often when the visitor clicked through to this page), and
+  // otherwise at the first click, tap or key.
+  const wake = () => { if (soundOn) music.play(); };
+  for (const type of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(type, wake, true);
 
   function start() {
     if (active) return;
@@ -308,8 +332,10 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     phase = 'splash';
     elapsed = 0;
     narrate(introLines());
-    next(); // inside the click, so the browser lets it play
-    music.start(); // likewise
+    firstLineAt = clock + FIRST_LINE_MS;
+    unlockVoice();
+    music.become('show');
+    music.play(); // already playing, most often: then this does nothing
     music.opening();
     last = performance.now();
     frames = everyFrame(tick);
@@ -323,7 +349,9 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     phase = 'off';
     frames();
     narrate([]);
-    music.stop();
+    music.hold(false); // the music plays on after the show
+    music.duck(false);
+    music.become('page');
     view.drift(false);
     view.sunlit = false;
     root.hidden = true;
@@ -349,6 +377,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   $('tour-next').addEventListener('click', () => go(index + 1));
   $('tour-back').addEventListener('click', () => go(index - 1));
   $('tour-sound').addEventListener('click', () => setSound(!soundOn));
+  $('sound').addEventListener('click', () => setSound(!soundOn));
   setSound(soundOn);
 
   return {

@@ -518,6 +518,17 @@ kbd {
    controls stay centred in the bar. */
 .hud__spacer { flex: 1; }
 
+/* The music's on/off, for the page; the show has its own Sound button */
+.sound-btn {
+  display: inline-flex;
+  color: var(--dim);
+  transition: color 0.2s;
+}
+
+.sound-btn[aria-pressed='true'] { color: var(--amber); }
+.sound-btn[aria-pressed='true'] .sound-btn__off,
+.sound-btn[aria-pressed='false'] .sound-btn__on { display: none; }
+
 .hud__social-links {
   flex: 1;
   display: flex;
@@ -548,6 +559,7 @@ kbd {
 .time__btn:focus-visible,
 .time__rate:focus-visible,
 .hud__social:focus-visible,
+.sound-btn:focus-visible,
 .about summary:focus-visible .about__sign { color: var(--starlight); }
 
 @media (hover: hover) and (pointer: fine) {
@@ -558,6 +570,7 @@ kbd {
   .time__btn:not(:disabled):hover,
   .time__rate:hover,
   .hud__social:hover,
+  .sound-btn:hover,
   .about summary:hover .about__sign { color: var(--starlight); }
   .rhino-link:hover path { fill: var(--starlight); }
   .yolo-btn:hover { color: var(--void); background: var(--amber); }
@@ -886,7 +899,7 @@ kbd {
   .hud__btn, .hud__back, .mode__btn, .time__btn, .time__rate, .yolo-btn, .tour__btn { min-height: 40px; }
   .tour__key { display: none; }
 
-  .hud__social {
+  .hud__social, .sound-btn {
     align-items: center;
     justify-content: center;
     min-width: 40px;
@@ -930,7 +943,6 @@ kbd {
   .brief__row { padding: 7px 0; }
 
   .hud__bar--bottom { padding-top: 8px; flex-wrap: wrap; row-gap: 8px; }
-  .hud__spacer { display: none; }
   .time { order: -1; flex: 1 1 100%; }
   .time__date { flex: 1; }
   .hud__social-links { margin-left: auto; }

@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { equatorialToScene } from './sky.js';
-import { seenFrom } from './planets.js';
-import { BODIES, MOONS, axes, daysFromJ2000, speedUp, systemAt } from './bodies.js';
+import { SUN_RADIUS_KM, seenFrom } from './planets.js';
+import { BODIES, MAPS, MOONS, RING_SPAN_KM, axes, daysFromJ2000, speedUp, systemAt } from './bodies.js';
 
 // The close-up: one body at the middle of its own small scene, drawn over
 // the sky. Lengths are in the body's equator radius. The camera arrives from
@@ -16,13 +16,19 @@ export const IN_MS = 2600;
 export const OUT_MS = 1600;
 const MOON_MIN_PX = 4; // small moons are drawn at least this wide, so they show
 const RAD = Math.PI / 180;
+// YOLO mode keeps to the day side: it arrives this far round from the Sun, so
+// the edge of night shows down one side, and never drifts further than the limit.
+const LIT_ARRIVE = 40 * RAD;
+const LIT_LIMIT = 65 * RAD;
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const toScene = (eq) => new THREE.Vector3(...equatorialToScene(eq));
 
 const STAR = 0, ROCK = 1, CLOUD = 2, MARS = 3, BANDS = 4, ICE = 5;
 
-// The surfaces are drawn, not photographed: colours and patterns in the
-// style of each body, so its spin shows. Shape, tilt, spin and light are real.
+// The surfaces as drawn: colours and patterns in the style of each body, so
+// its spin shows. Shape, tilt, spin and light are real. A body that has a
+// photographed map (MAPS in bodies.js) wears this only until the map loads,
+// or if it never does; its air is drawn either way.
 // craters: the chance that each cell of the crater grid holds one, 0 to 1.
 // rays: how many young craters throw out bright rays. smooth: how much the
 // dark lowlands (seas of lava on the Moon) have fewer craters.
@@ -420,14 +426,21 @@ const moonFragment = /* glsl */ `
   uniform vec3 uColour;
   uniform float uCraters;
   uniform float uSeed;
+  uniform vec3 uPlanet;    // the planet's centre
+  uniform float uSunSize;
   varying vec3 vLocal;
   varying vec3 vNormalW;
+  varying vec3 vPosW;
   ${noise}
   ${craterGlsl}
   void main() {
     vec3 n = normalize(vNormalW);
     vec3 col = uColour;
     float shade = 1.0;
+    // An eclipse: the moon goes dark while the planet (taken as round) hides the Sun.
+    vec3 c = uPlanet - vPosW;
+    float t = dot(c, uSun);
+    if (t > 0.0) shade *= smoothstep(1.0 - t * uSunSize, 1.0 + t * uSunSize, length(c - t * uSun));
     vec3 p = normalize(vLocal);
     float px = length(fwidth(p));
     if (uCraters > 0.0 && px < 0.05) {
@@ -493,6 +506,146 @@ const airFragment = /* glsl */ `
   }
 `;
 
+// ── Photographed surfaces ──
+// The maps hold the colours a screen shows; light is worked out on the true
+// amounts and turned back at the end, which keeps the edge of night as
+// sharp as it is in a photograph.
+const toDisplay = /* glsl */ `
+  vec3 toDisplay(vec3 c) {
+    c = clamp(c, 0.0, 1.0);
+    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+  }
+`;
+
+const mapVertex = /* glsl */ `
+  uniform vec3 uInvScale2;
+  varying vec2 vUv;
+  varying vec3 vLocal;
+  varying vec3 vNormalW;
+  varying vec3 vPosW;
+  void main() {
+    vUv = uv;
+    vLocal = position;
+    vec4 w = modelMatrix * vec4(position, 1.0);
+    vPosW = w.xyz;
+    vNormalW = normalize(mat3(modelMatrix) * (normal * uInvScale2));
+    gl_Position = projectionMatrix * viewMatrix * w;
+  }
+`;
+
+const mapFragment = /* glsl */ `
+  uniform sampler2D tMap;
+  uniform float uShift;    // how far round the map starts: half way when longitude 180 is at its middle
+  uniform vec3 uSun;
+  uniform vec3 uSunLocal;
+  uniform mat3 uTurn;
+  uniform vec3 uInvScale2;
+  uniform float uPolar;
+  uniform float uSoft;
+  uniform float uK;
+  uniform float uSunSize;  // the Sun's radius as an angle from here, in radians
+  uniform vec4 uMoons[4];  // each moon's centre and its radius; radius 0 for none
+  #ifdef RELIEF
+    uniform sampler2D tRelief;
+  #endif
+  #ifdef RINGED
+    uniform sampler2D tRings;
+    uniform vec2 uSpan;    // the ring map's inner edge and its width, in equator radii
+  #endif
+  varying vec2 vUv;
+  varying vec3 vLocal;
+  varying vec3 vNormalW;
+  varying vec3 vPosW;
+  ${toDisplay}
+
+  void main() {
+    vec3 p = normalize(vLocal);
+    vec3 level = normalize(vNormalW);
+    vec3 n = level;
+    vec3 v = normalize(cameraPosition - vPosW);
+    vec2 uv = vec2(vUv.x + uShift, vUv.y);
+    vec3 ground = texture2D(tMap, uv).rgb;
+
+  #ifdef RELIEF
+    // Real mountains and crater walls: the ground's slope to the east and
+    // the north tilts the normal, so the low Sun shades them.
+    vec2 slope = (texture2D(tRelief, uv).rg - 0.50196) / 0.99608 * float(RELIEF);
+    vec3 east = normalize(vec3(p.z, 0.0, -p.x) + 1e-6);
+    vec3 north = cross(p, east);
+    n = normalize(uTurn * (normalize(p - slope.x * east - slope.y * north) * sqrt(uInvScale2)));
+  #endif
+
+    float mu = max(dot(n, v), 0.0);
+    // Air carries a little light past the terminator; without it the edge is sharp.
+    float m0 = clamp((dot(n, uSun) + uSoft) / (1.0 + uSoft), 0.0, 1.0);
+  #ifdef DUSTY
+    // Bare dusty ground (Lommel-Seeliger): no dimmer at the edge than in the middle.
+    float light = min(2.0 * m0 / (m0 + mu + 0.001), 1.15);
+  #else
+    // Cloud tops and hazy air (Minnaert): dimmer toward the edge.
+    float light = pow(m0, uK) * pow(max(mu, 0.05), uK - 1.0);
+  #endif
+  #ifdef RELIEF
+    light *= smoothstep(-0.03, 0.01, dot(level, uSun)); // night, whatever way a slope faces
+  #endif
+
+  #ifdef RINGED
+    // The rings' shadow on the planet: where the line to the Sun crosses them.
+    vec3 P = vec3(p.x, p.y * uPolar, p.z);
+    float t = -P.y / (abs(uSunLocal.y) < 1e-4 ? 1e-4 : uSunLocal.y);
+    float x = (length((P + t * uSunLocal).xz) - uSpan.x) / uSpan.y;
+    light *= 1.0 - 0.9 * texture2D(tRings, vec2(x, 0.5)).a * step(0.0, t) * step(0.0, x) * step(x, 1.0);
+  #endif
+
+    // The moons' shadows: where a moon stands between the ground and the
+    // Sun. The Sun's width blurs the edge, and a moon that looks smaller
+    // than the Sun from the ground only dims it.
+    for (int i = 0; i < 4; i++) {
+      float r = uMoons[i].w;
+      vec3 c = uMoons[i].xyz - vPosW;
+      float along = dot(c, uSun);
+      if (r <= 0.0 || along <= 0.0) continue;
+      float blur = max(along * uSunSize, 1e-5);
+      float cover = min(1.0, (r * r) / (blur * blur));
+      light *= 1.0 - cover * (1.0 - smoothstep(r - blur, r + blur, length(c - along * uSun)));
+    }
+    gl_FragColor = vec4(toDisplay(ground * light), 1.0);
+  }
+`;
+
+// Saturn's rings from their photographed row: the same light and shadow as
+// the drawn ones.
+const ringMapFragment = /* glsl */ `
+  uniform sampler2D tRings;
+  uniform vec2 uSpan;
+  uniform vec3 uSun;
+  uniform vec3 uSunLocal;
+  uniform vec3 uPole;
+  uniform float uPolar;
+  varying vec3 vH;
+  varying vec3 vPosW;
+  ${toDisplay}
+
+  void main() {
+    vec4 ring = texture2D(tRings, vec2((length(vH.xz) - uSpan.x) / uSpan.y, 0.5));
+    float d = ring.a;
+    if (d < 0.01) discard;
+    vec3 q = vec3(vH.x, 0.0, vH.z);
+    vec3 l = vec3(uSunLocal.x, uSunLocal.y / uPolar, uSunLocal.z);
+    float b = dot(q, l);
+    float disc = b * b - dot(l, l) * (dot(q, q) - 1.0);
+    float shadow = disc > 0.0 && b < 0.0 ? 1.0 : 0.0;
+    float sunUp = dot(uPole, uSun);
+    float camUp = dot(uPole, cameraPosition - vPosW);
+    float lit = sunUp * camUp > 0.0 ? 0.55 + 0.45 * sqrt(abs(sunUp)) : 0.06 + 0.4 * (1.0 - d);
+    gl_FragColor = vec4(toDisplay(ring.rgb * RING_GAIN * lit * (1.0 - 0.92 * shadow)), d);
+  }
+`;
+// How much steeper than true the Moon's slopes are drawn.
+const RELIEF_STEEP = 1;
+// The ring map is darker than the planet's; this evens them.
+const RING_GAIN = 1;
+
 export function createCloseup(renderer, labelLayer, reduceMotion) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(FOV, 1, 0.01, 1000);
@@ -505,6 +658,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   controls.zoomSpeed = 1.2;
   controls.autoRotateSpeed = DRIFT_TURN;
   let drifting = false;
+  let sunlit = false;
   let lastUpdate = 0;
 
   const sunW = new THREE.Vector3(1, 0, 0);
@@ -521,6 +675,100 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   const sunP = new THREE.Vector3();
   const turn = new THREE.Matrix3();
   const seedOf = (name) => Object.keys(BODIES).indexOf(name) * 7.3;
+
+  // For shadows: the Sun's radius as an angle from the body, the body's
+  // centre, and each moon's centre and true radius.
+  const sunSize = { value: 0 };
+  const planetAt = new THREE.Vector3();
+  const shadowers = Array.from({ length: 4 }, () => new THREE.Vector4());
+  const noMoons = Array.from({ length: 4 }, () => new THREE.Vector4());
+
+  // The photographs of a body and of its moons, fetched when it is first
+  // wanted: { map, relief, rings, Charon }, each a texture, or null if it
+  // would not load. Whatever is missing stays drawn.
+  const loader = new THREE.TextureLoader();
+  let pending = null; // { name, promise }
+  function pictures(name) {
+    if (pending && pending.name === name) return pending.promise;
+    const spec = MAPS[name] || {};
+    const files = [['map', spec.map], ['relief', spec.relief], ['rings', spec.rings]];
+    for (const m of MOONS[name] || []) files.push([m.name, MAPS[m.name] && MAPS[m.name].map]);
+    const wanted = files.filter(([, file]) => file);
+    const load = ([kind, file]) => new Promise((resolve) => {
+      loader.load(`${import.meta.env.BASE_URL}textures/${file}`, (texture) => {
+        if (kind !== 'relief') texture.colorSpace = THREE.SRGBColorSpace;
+        if (kind !== 'rings') texture.wrapS = THREE.RepeatWrapping;
+        texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+        resolve([kind, texture]);
+      }, undefined, () => resolve([kind, null]));
+    });
+    const promise = Promise.all(wanted.map(load)).then(Object.fromEntries);
+    pending = { name, promise };
+    return promise;
+  }
+
+  // k and j: the squash at the pole and along the equator. rings: the ring
+  // map and its span, for the shadow they cast.
+  function mapMaterial(spec, pics, { k = 1, j = 1, soft = 0, rings = null, span = null, moons = noMoons } = {}) {
+    return new THREE.ShaderMaterial({
+      defines: {
+        ...(spec.k ? {} : { DUSTY: 1 }),
+        ...(pics.relief ? { RELIEF: RELIEF_STEEP } : {}),
+        ...(rings ? { RINGED: 1 } : {}),
+      },
+      uniforms: {
+        tMap: { value: pics.map },
+        uShift: { value: (spec.centre || 0) / 360 },
+        tRelief: { value: pics.relief || null },
+        tRings: { value: rings },
+        uSpan: { value: span },
+        uSun: { value: sunW },
+        uSunLocal: { value: sunLocal },
+        uTurn: { value: turn },
+        uPolar: { value: k },
+        uInvScale2: { value: new THREE.Vector3(1, 1 / (k * k), 1 / (j * j)) },
+        uSoft: { value: soft },
+        uK: { value: spec.k || 0 },
+        uSunSize: sunSize,
+        uMoons: { value: moons },
+      },
+      vertexShader: mapVertex,
+      fragmentShader: mapFragment,
+    });
+  }
+
+  // Swap the drawn surfaces for the photographs that loaded.
+  function dress(made, pics) {
+    const b = BODIES[made.name];
+    const swap = (object, material) => {
+      object.material.dispose();
+      object.material = material;
+    };
+    const span = new THREE.Vector2(RING_SPAN_KM[0] / b.eq, (RING_SPAN_KM[1] - RING_SPAN_KM[0]) / b.eq);
+    if (pics.map) {
+      const air = LOOKS[made.name].air;
+      swap(made.mesh, mapMaterial(MAPS[made.name], pics, {
+        k: b.polar / b.eq, j: (b.eq2 || b.eq) / b.eq, soft: air ? air.soft : 0, rings: pics.rings, span, moons: shadowers,
+      }));
+    }
+    if (pics.rings && made.ring) {
+      const u = made.ring.material.uniforms;
+      swap(made.ring, new THREE.ShaderMaterial({
+        defines: { RING_GAIN: RING_GAIN.toFixed(2) },
+        uniforms: { tRings: { value: pics.rings }, uSpan: { value: span }, uSun: u.uSun, uSunLocal: u.uSunLocal, uPole: u.uPole, uPolar: u.uPolar },
+        vertexShader: ringVertex,
+        fragmentShader: ringMapFragment,
+        transparent: true,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      }));
+    }
+    for (const moon of made.moons) {
+      if (!pics[moon.m.name]) continue;
+      swap(moon.sphere, mapMaterial(MAPS[moon.m.name], { map: pics[moon.m.name] }));
+      moon.faces = true; // it keeps longitude 0 toward its planet, as locked moons do
+    }
+  }
 
   function sphereMaterial(name, look, b) {
     const k = b.polar / b.eq;
@@ -604,6 +852,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     mesh.add(axis);
 
     let frame = 1;
+    let ringMesh = null;
     if (b.rings) {
       const [inner, outer] = b.rings.map((r) => r / b.eq);
       const ring = new THREE.Mesh(new THREE.RingGeometry(inner, outer, 256, 1), new THREE.ShaderMaterial({
@@ -619,6 +868,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       mesh.add(ring);
       blocker(ring, black);
       extras.push(ring);
+      ringMesh = ring;
       frame = outer * 1.05;
     }
 
@@ -654,13 +904,15 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     }
 
     const moons = (MOONS[name] || []).map((m, i) => {
-      const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 24), new THREE.ShaderMaterial({
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 64, 32), new THREE.ShaderMaterial({
         uniforms: {
           uSun: { value: sunW },
           uColour: { value: new THREE.Vector3(...MOON_COLOURS[m.name]) },
           uInvScale2: { value: new THREE.Vector3(1, 1, 1) },
           uCraters: { value: MOON_CRATERS[m.name] ?? 0.6 },
           uSeed: { value: 31.7 + Object.keys(MOON_COLOURS).indexOf(m.name) * 5.9 },
+          uPlanet: { value: planetAt },
+          uSunSize: sunSize,
         },
         vertexShader: bodyVertex,
         fragmentShader: moonFragment,
@@ -672,10 +924,14 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       el.className = 'label label--planet';
       el.textContent = m.name;
       labelLayer.appendChild(el);
-      return { m, sphere, orbit, el };
+      // The pole it turns round: its orbit's.
+      const [rx, ry, rz] = m.r;
+      const [vx, vy, vz] = m.v;
+      const pole = toScene([ry * vz - rz * vy, rz * vx - rx * vz, rx * vy - ry * vx]).normalize();
+      return { m, sphere, orbit, el, pole, faces: false };
     });
     const reach = Math.max(frame, ...moons.map(({ m }) => Math.hypot(...m.r) / b.eq));
-    return { name, R: b.eq, mesh, moons, extras, frame, reach, offset, invS: new THREE.Vector3(1, 1 / k, 1 / j) };
+    return { name, R: b.eq, mesh, ring: ringMesh, moons, extras, frame, reach, offset, invS: new THREE.Vector3(1, 1 / k, 1 / j) };
   }
 
   function dispose() {
@@ -684,11 +940,15 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     for (const o of gone) {
       o.traverse((c) => {
         if (c.geometry) c.geometry.dispose();
-        if (c.material) c.material.dispose();
+        if (!c.material) return;
+        for (const u of Object.values(c.material.uniforms || {})) if (u.value && u.value.isTexture) u.value.dispose();
+        c.material.dispose();
       });
       o.removeFromParent();
     }
     for (const { el } of body.moons) el.remove();
+    for (const s of shadowers) s.set(0, 0, 0, 0);
+    if (pending && pending.name === body.name) pending = null;
     body = null;
   }
 
@@ -703,6 +963,21 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   const nowMs = () => (body ? body.startMs + (performance.now() - body.startReal) * body.speed : 0);
   const earthDir = (ms) => toScene(seenFrom(body.name, new Date(ms)).earth).normalize();
 
+  // The way to come in so the day side faces the camera: Earth's side if that
+  // is lit enough, otherwise round toward the Sun until it is.
+  const axis = new THREE.Vector3();
+  function litSide(dir, ms) {
+    const s = seenFrom(body.name, new Date(ms)).sun;
+    if (!s) return dir;
+    const sun = toScene(s).normalize();
+    if (sun.angleTo(dir) <= LIT_ARRIVE) return dir;
+    axis.crossVectors(sun, dir);
+    if (axis.lengthSq() < 1e-8) axis.set(0, 1, 0).cross(sun);
+    return sun.applyAxisAngle(axis.normalize(), LIT_ARRIVE);
+  }
+  // How far round from the Sun the camera is, seen from the body.
+  const sunAngle = () => v.copy(camera.position).sub(body.mesh.position).angleTo(sunW);
+
   function fly(to, ms, done) {
     const from = { dir: camera.position.clone().normalize(), dist: camera.position.length(), fov: camera.fov };
     move = { from, to, start: performance.now(), ms: reduceMotion.matches ? 0 : ms, done };
@@ -712,6 +987,10 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   function open(name, skyMs, fov, height) {
     dispose();
     body = build(name);
+    const made = body;
+    pictures(name).then((pics) => {
+      if (body === made) dress(made, pics);
+    });
     body.startMs = skyMs;
     body.startReal = performance.now();
     body.speed = reduceMotion.matches ? 0 : speedUp(name);
@@ -725,7 +1004,11 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     camera.fov = fov;
     camera.lookAt(0, 0, 0);
     phase = 'in';
-    fly({ dir, dist: near, fov: FOV }, IN_MS, () => {
+    controls.autoRotateSpeed = DRIFT_TURN;
+    // The clock runs fast up close, so the Sun has moved on by the time the
+    // camera lands: aim for where it will be then.
+    const landing = skyMs + (reduceMotion.matches ? 0 : IN_MS) * body.speed;
+    fly({ dir: sunlit ? litSide(dir, landing) : dir, dist: near, fov: FOV }, IN_MS, () => {
       phase = 'on';
       controls.target.set(0, 0, 0);
       controls.enabled = true;
@@ -785,7 +1068,10 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
         const dist = Math.max(controls.minDistance, camera.position.length() * Math.exp(-DRIFT_IN * dt));
         camera.position.setLength(dist);
       }
+      const before = sunAngle();
       controls.update(dt);
+      // At the edge of the day side the slow circle turns back the other way.
+      if (drifting && sunlit && body.name !== 'Sun' && sunAngle() > LIT_LIMIT && sunAngle() > before) controls.autoRotateSpeed *= -1;
     }
     if (!body) return; // the flight out just ended
 
@@ -797,9 +1083,22 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     body.mesh.position.copy(toScene(sys.body)).divideScalar(body.R);
     const seen = seenFrom(body.name, new Date(ms));
     if (seen.sun) sunW.copy(toScene(seen.sun)).normalize();
+    sunSize.value = seen.sunKm ? SUN_RADIUS_KM / seen.sunKm : 0;
+    planetAt.copy(body.mesh.position);
     sunLocal.copy(sunW).applyQuaternion(turnBack.copy(body.mesh.quaternion).invert());
     turn.setFromMatrix4(basis);
     sunP.copy(sunLocal).multiply(body.invS).normalize();
+    // The clock runs fast, so the Sun goes round the body as it turns (round
+    // Venus, once in 22 seconds). In YOLO mode the camera goes with it.
+    if (sunlit && phase === 'on' && seen.sun) {
+      const over = sunAngle() - LIT_LIMIT;
+      if (over > 0) {
+        axis.crossVectors(v, sunW);
+        if (axis.lengthSq() < 1e-8) axis.set(0, 1, 0);
+        camera.position.applyAxisAngle(axis.normalize(), over);
+        camera.lookAt(controls.target);
+      }
+    }
     for (const ring of body.extras) {
       if (ring.material.uniforms && ring.material.uniforms.uPole) ring.material.uniforms.uPole.value.copy(toScene(ax.z));
       if (body.name === 'Sun') ring.quaternion.copy(camera.quaternion);
@@ -818,8 +1117,13 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     const perPixel = (2 * Math.tan((camera.fov * RAD) / 2)) / size.h;
     const show = fade(now);
     const centre = body.mesh.position;
-    body.moons.forEach(({ m, sphere, el }, i) => {
+    body.moons.forEach(({ m, sphere, el, pole, faces }, i) => {
       sphere.position.copy(toScene(sys.moons[i])).divideScalar(body.R);
+      shadowers[i].set(sphere.position.x, sphere.position.y, sphere.position.z, m.radius / body.R);
+      if (faces) {
+        v.copy(centre).sub(sphere.position).normalize();
+        sphere.quaternion.setFromRotationMatrix(basis.makeBasis(v, pole, axis.crossVectors(v, pole)));
+      }
       const d = camera.position.distanceTo(sphere.position);
       sphere.scale.setScalar(Math.max(m.radius / body.R, (MOON_MIN_PX / 2) * perPixel * d));
       // The label, unless the moon is behind the planet.
@@ -845,6 +1149,10 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       drifting = on;
       controls.autoRotate = on;
     },
+    // Start fetching a body's photographs before the flight to it.
+    preload(name) { pictures(name); },
+    // Keep to the day side of each body (YOLO mode).
+    set sunlit(on) { sunlit = on; },
     get name() { return body ? body.name : null; },
     get active() { return phase !== 'off'; },
     get phase() { return phase; },

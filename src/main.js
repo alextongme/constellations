@@ -91,6 +91,7 @@ function updateModeButton() {
 
 // The close-up card: the body's numbers, and what in the picture is real.
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const CLOUDS = ['Venus', 'Jupiter', 'Saturn', 'Uranus', 'Neptune']; // their maps show cloud tops
 function showBody(name) {
   if (!name) {
     $('pick').value = '';
@@ -118,7 +119,11 @@ function showBody(name) {
   const spin = reduceMotion.matches ? '' : `Spinning ${f.sped} times faster than real: one turn every ${SPIN_SECONDS} seconds.`;
   const real = f.poleKnown ? 'the shape, tilt and sunlight are real'
     : 'the size and sunlight are real, but no one has measured which way its pole points, so it is drawn upright to its orbit';
-  $('body-note').textContent = `${spin}${moons}${pair} Drag to go round it. The surface is drawn; ${real}.`.trim();
+  let surface = 'The surface is drawn';
+  if (CLOUDS.includes(name)) surface = 'The clouds are from spacecraft photographs, a portrait rather than today\'s weather';
+  else if (name === 'Pluto') surface = 'The surface is from New Horizons photographs; the far south was in darkness and is filled in';
+  else if (f.mapped) surface = 'The surface is from spacecraft photographs';
+  $('body-note').textContent = `${spin}${moons}${pair} Drag to go round it. ${surface}; ${real}.`.trim();
 }
 
 $('body-back').addEventListener('click', () => {

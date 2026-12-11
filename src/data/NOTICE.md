@@ -11,6 +11,30 @@ derived from it (filtered to magnitude 6.5, re-indexed, rounded), so
 `sky.json` is shared under the same CC BY-SA 4.0 license. The rest of this
 repository is MIT.
 
+## Close-up maps
+
+`public/textures/` is built by `scripts/textures.py` from these downloads,
+resized and saved as WebP (the Moon's heights turned into slopes).
+
+- **Mercury, Venus, Mars, Jupiter, Saturn, Saturn's rings, Uranus, Neptune:**
+  Solar System Scope, https://www.solarsystemscope.com/textures/ (`2k_mercury.jpg`,
+  `4k_venus_atmosphere.jpg`, `8k_mars.jpg`, `8k_jupiter.jpg`, `8k_saturn.jpg`,
+  `8k_saturn_ring_alpha.png`, `2k_uranus.jpg`, `2k_neptune.jpg`). Licensed under
+  the Creative Commons Attribution 4.0 International License
+  (https://creativecommons.org/licenses/by/4.0/). The maps are based on NASA
+  spacecraft imagery; Solar System Scope notes that colours are slightly
+  saturated and unmapped areas are filled in. The files here are resized.
+- **Moon:** NASA Scientific Visualization Studio, CGI Moon Kit,
+  https://svs.gsfc.nasa.gov/4720 (`lroc_color_poles_2k.tif`, colour from the
+  Lunar Reconnaissance Orbiter Camera; `ldem_4_uint.tif`, heights from LOLA).
+  Public domain.
+- **Pluto:** NASA/Johns Hopkins APL/Southwest Research Institute, Pluto global
+  colour map from New Horizons, https://science.nasa.gov/resource/pluto-global-color-map
+  (`pluto_color_mapmosaic.jpg`). Public domain.
+- **Charon:** NASA/Johns Hopkins APL/Southwest Research Institute, PIA19866,
+  https://science.nasa.gov/photojournal/global-map-of-plutos-moon-charon/.
+  Public domain.
+
 ## Constellation lines and labels: d3-celestial
 
 By Olaf Frohn, https://github.com/ofrohn/d3-celestial (`data/constellations.json`,

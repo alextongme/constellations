@@ -21,6 +21,21 @@ const ELEMENTS = {
     -0.00196176, -0.00004397, -0.00242939, 428.48202785, 0.40805281, 0.04240589],
   Neptune: [30.06992276, 0.00859048, 1.77004347, -55.12002969, 44.96476227, 131.78422574,
     0.00026291, 0.00005105, 0.00035372, 218.45945325, -0.32241464, -0.00508664],
+  // The dwarf planets, in the same form: a straight-line fit, made here, to
+  // JPL Horizons' osculating elements every 5 years from 1800 to 2050.
+  // Seen from the Sun, the fit strays from those at most 9′ for Pluto, 12′ for
+  // Haumea, 9′ for Makemake and 3′ for Eris, but 33′ for Ceres, which
+  // Jupiter tugs back and forth around its average orbit.
+  Ceres: [2.767593876, 0.07781471606, 10.5948022, 160.79327, 153.0698829, 80.55962322,
+    0.00034940972, -0.00043634698, -0.017040805, 7819.542, 1.7297142, -1.4877735],
+  Pluto: [39.55351307, 0.2499692157, 17.1585999, 238.900231, 224.0398737, 110.3793962,
+    0.023968775, 0.0012961978, 0.024069443, 145.16583, -0.034864254, 0.07756846],
+  Haumea: [43.14257514, 0.1941974936, 28.2053744, 192.3171487, 1.9648023, 121.944765,
+    -0.031068462, -0.0014095289, 0.001711571, 127.31046, 0.022387282, -0.014006578],
+  Makemake: [45.55240648, 0.159957001, 29.0028495, 155.6127403, 15.8066039, 79.43939448,
+    -0.010784193, -0.00074494724, -0.0010959362, 117.38571, 0.28387035, -0.011573389],
+  Eris: [67.87666014, 0.4376648264, 43.9912983, 21.0558556, 187.1741634, 35.97697847,
+    -0.0052267827, -0.00026592158, -0.00079588118, 64.500149, -0.07902804, -0.0007326523],
 };
 
 // The years the orbits above are good for.
@@ -40,13 +55,36 @@ const MAGNITUDE = {
   Neptune: () => -6.87,
 };
 
+// The dwarf planets the way JPL Horizons works them out: the H, G system for
+// small bodies, with H and G from JPL's Small-Body Database (G = 0.15 where
+// it gives none), and for Pluto the planet-style line Horizons' figures fit.
+const hg = (H, G) => (i) => {
+  const t = Math.tan((i * RAD) / 2);
+  return H - 2.5 * Math.log10((1 - G) * Math.exp(-3.33 * t ** 0.63) + G * Math.exp(-1.87 * t ** 1.22));
+};
+const DWARF_MAGNITUDE = {
+  Ceres: hg(3.34, 0.12),
+  Pluto: (i) => -1.01 + 0.041 * i,
+  Haumea: hg(0.14, 0.15),
+  Makemake: hg(-0.25, 0.15),
+  Eris: hg(-1.26, 0.15),
+};
+
 // Approximate B−V colour of each planet's reflected sunlight, so it is tinted
 // the same way as the stars: Mars orange, Neptune pale blue-white.
-const COLOUR_INDEX = { Mercury: 0.93, Venus: 0.82, Mars: 1.36, Jupiter: 0.83, Saturn: 1.04, Uranus: 0.56, Neptune: 0.41 };
+const COLOUR_INDEX = {
+  Mercury: 0.93, Venus: 0.82, Mars: 1.36, Jupiter: 0.83, Saturn: 1.04, Uranus: 0.56, Neptune: 0.41,
+  Ceres: 0.71, Pluto: 0.87, Haumea: 0.64, Makemake: 0.83, Eris: 0.78,
+};
 
 // All eight planets besides Earth. Neptune, about magnitude 7.8, is too faint
 // for the eye, unlike every star here, but is shown so the set is whole.
 export const PLANETS = Object.keys(MAGNITUDE);
+
+// The five dwarf planets, out from the Sun. All need a telescope: Ceres at
+// its brightest is about magnitude 7, Eris about 19.
+export const DWARF_PLANETS = Object.keys(DWARF_MAGNITUDE);
+const ALL_MAGNITUDE = { ...MAGNITUDE, ...DWARF_MAGNITUDE };
 
 const RAD = Math.PI / 180;
 const OBLIQUITY = 23.43928 * RAD; // J2000
@@ -208,20 +246,20 @@ export function orbitDays(name) {
   return name === 'Moon' ? 27.321661 : Math.pow(ELEMENTS[name][0], 1.5) * 365.25636;
 }
 
-// Each planet as seen from Earth on the date: a unit vector in J2000
-// equatorial axes (the same frame as the stars), RA and Dec in degrees, and
-// its magnitude and colour index.
+// Each planet, then each dwarf planet, as seen from Earth on the date: a unit
+// vector in J2000 equatorial axes (the same frame as the stars), RA and Dec
+// in degrees, and its magnitude and colour index.
 export function planetsOn(date) {
   const T = julianCenturies(date);
   const earth = heliocentric('Earth', T);
   const R = Math.hypot(...earth);
-  return PLANETS.map((name) => {
+  return [...PLANETS, ...DWARF_PLANETS].map((name) => {
     const helio = heliocentric(name, T);
     const geo = helio.map((c, k) => c - earth[k]);
     const r = Math.hypot(...helio);
     const delta = Math.hypot(...geo);
     const phase = Math.acos(Math.max(-1, Math.min(1, (r * r + delta * delta - R * R) / (2 * r * delta)))) / RAD;
-    let mag = MAGNITUDE[name](phase) + 5 * Math.log10(r * delta);
+    let mag = ALL_MAGNITUDE[name](phase) + 5 * Math.log10(r * delta);
     if (name === 'Saturn') {
       const sinB = Math.sin(Math.abs(saturnRingTilt(Math.atan2(geo[1], geo[0]), Math.asin(geo[2] / delta), T)));
       mag += -2.6 * sinB + 1.25 * sinB * sinB;

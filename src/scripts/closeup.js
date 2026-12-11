@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { equatorialToScene } from './sky.js';
 import { seenFrom } from './planets.js';
-import { BODIES, MOONS, axes, daysFromJ2000, moonAt, speedUp } from './bodies.js';
+import { BODIES, MOONS, axes, daysFromJ2000, speedUp, systemAt } from './bodies.js';
 
 // The close-up: one body at the middle of its own small scene, drawn over
 // the sky. Lengths are in the body's equator radius. The camera arrives from
@@ -31,8 +31,18 @@ const LOOKS = {
   Saturn: { style: BANDS, a: [0.78, 0.66, 0.46], b: [0.94, 0.87, 0.7], band: 16, rim: [0.85, 0.8, 0.65] },
   Uranus: { style: ICE, a: [0.55, 0.8, 0.84], b: [0.68, 0.9, 0.92], clouds: 0.2, rim: [0.7, 0.9, 0.95] },
   Neptune: { style: ICE, a: [0.2, 0.35, 0.8], b: [0.36, 0.52, 0.94], clouds: 0.75, rim: [0.5, 0.65, 1.0] },
+  Ceres: { style: ROCK, a: [0.2, 0.2, 0.2], b: [0.42, 0.41, 0.4] },
+  Pluto: { style: ROCK, a: [0.42, 0.24, 0.16], b: [0.9, 0.84, 0.74] },
+  Haumea: { style: ROCK, a: [0.74, 0.75, 0.78], b: [0.93, 0.94, 0.96] },
+  Makemake: { style: ROCK, a: [0.66, 0.5, 0.4], b: [0.9, 0.8, 0.7] },
+  Eris: { style: ROCK, a: [0.84, 0.84, 0.85], b: [0.97, 0.97, 0.97] },
 };
-const MOON_COLOURS = { Phobos: [0.36, 0.33, 0.3], Deimos: [0.48, 0.44, 0.4], Titan: [0.86, 0.62, 0.32], Triton: [0.86, 0.8, 0.78] };
+const MOON_COLOURS = {
+  Phobos: [0.36, 0.33, 0.3], Deimos: [0.48, 0.44, 0.4], Titan: [0.86, 0.62, 0.32], Triton: [0.86, 0.8, 0.78],
+  Io: [0.9, 0.8, 0.42], Europa: [0.86, 0.8, 0.7], Ganymede: [0.6, 0.56, 0.5], Callisto: [0.42, 0.38, 0.33],
+  Ariel: [0.72, 0.71, 0.7], Umbriel: [0.42, 0.41, 0.4], Titania: [0.62, 0.6, 0.58], Oberon: [0.56, 0.52, 0.5],
+  Charon: [0.62, 0.6, 0.58],
+};
 
 const noise = /* glsl */ `
   float hash(vec3 p) {
@@ -254,6 +264,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
 
   function sphereMaterial(look, b) {
     const k = b.polar / b.eq;
+    const j = (b.eq2 || b.eq) / b.eq;
     return new THREE.ShaderMaterial({
       defines: { STYLE: look.style, ...(look.spot ? { SPOT: 1 } : {}) },
       uniforms: {
@@ -266,7 +277,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
         uClouds: { value: look.clouds || 0 },
         uPolar: { value: k },
         uRinged: { value: b.rings ? 1 : 0 },
-        uInvScale2: { value: new THREE.Vector3(1, 1 / (k * k), 1) },
+        uInvScale2: { value: new THREE.Vector3(1, 1 / (k * k), 1 / (j * j)) },
       },
       vertexShader: bodyVertex,
       fragmentShader: bodyFragment,
@@ -277,13 +288,16 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     const b = BODIES[name];
     const k = b.polar / b.eq;
     const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), sphereMaterial(LOOKS[name], b));
-    mesh.scale.set(1, k, 1);
+    // x is the prime meridian, y the pole, z the other way along the
+    // equator: Haumea's long axis lies along x.
+    mesh.scale.set(1, k, (b.eq2 || b.eq) / b.eq);
     scene.add(mesh);
     const extras = [];
 
     // The spin axis, poking out at both poles.
+    const tip = 1 + 0.4 / k;
     const axis = new THREE.Line(
-      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -1.4, 0), new THREE.Vector3(0, 1.4, 0)]),
+      new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, -tip, 0), new THREE.Vector3(0, tip, 0)]),
       new THREE.LineBasicMaterial({ color: 0xece8df, transparent: true, opacity: 0.35 }),
     );
     mesh.add(axis);
@@ -315,20 +329,31 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       extras.push(glow);
     }
 
-    const moons = (MOONS[name] || []).map((m) => {
+    // One full turn of each moon, and of Pluto round the point it and
+    // Charon share, drawn as faint lines.
+    const turn = (m, pick) => {
+      const points = [];
+      for (let s = 0; s <= 256; s++) points.push(toScene(pick(systemAt(name, (s / 256) * m.days * 86400000 + Date.UTC(2026, 11, 10)))).divideScalar(b.eq));
+      const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({
+        color: 0xece8df, transparent: true, opacity: 0.16, depthWrite: false,
+      }));
+      scene.add(line);
+      return line;
+    };
+    const offset = Math.hypot(...systemAt(name, Date.UTC(2026, 11, 10)).body) / b.eq;
+    if (offset) {
+      extras.push(turn(MOONS[name][0], (sys) => sys.body));
+      frame = Math.max(frame, offset + 1.1);
+    }
+
+    const moons = (MOONS[name] || []).map((m, i) => {
       const sphere = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.ShaderMaterial({
         uniforms: { uSun: { value: sunW }, uColour: { value: new THREE.Vector3(...MOON_COLOURS[m.name]) }, uInvScale2: { value: new THREE.Vector3(1, 1, 1) } },
         vertexShader: bodyVertex,
         fragmentShader: moonFragment,
       }));
       scene.add(sphere);
-      // Its orbit, one full turn drawn as a faint line.
-      const points = [];
-      for (let s = 0; s <= 256; s++) points.push(toScene(moonAt(m, (s / 256) * m.days * 86400000 + Date.UTC(2026, 11, 10))).divideScalar(b.eq));
-      const orbit = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({
-        color: 0xece8df, transparent: true, opacity: 0.16, depthWrite: false,
-      }));
-      scene.add(orbit);
+      const orbit = turn(m, (sys) => sys.moons[i]);
       const el = document.createElement('span');
       el.className = 'label label--planet';
       el.textContent = m.name;
@@ -336,7 +361,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       return { m, sphere, orbit, el };
     });
     const reach = Math.max(frame, ...moons.map(({ m }) => Math.hypot(...m.r) / b.eq));
-    return { name, R: b.eq, mesh, moons, extras, frame, reach };
+    return { name, R: b.eq, mesh, moons, extras, frame, reach, offset };
   }
 
   function dispose() {
@@ -378,7 +403,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     body.speed = reduceMotion.matches ? 0 : speedUp(name);
     body.skyFov = fov;
     controls.enabled = false;
-    controls.minDistance = name === 'Sun' ? 1.6 : 1.25;
+    controls.minDistance = (name === 'Sun' ? 1.6 : 1.25) + body.offset;
     const near = body.frame / Math.sin(FOV * 0.3 * RAD);
     controls.maxDistance = Math.max(near * 4, body.reach * 4);
     const dir = earthDir(skyMs);
@@ -446,6 +471,8 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     const ax = axes(body.name, daysFromJ2000(ms));
     basis.makeBasis(toScene(ax.x), toScene(ax.z), toScene(ax.y).negate());
     body.mesh.quaternion.setFromRotationMatrix(basis);
+    const sys = systemAt(body.name, ms);
+    body.mesh.position.copy(toScene(sys.body)).divideScalar(body.R);
     const seen = seenFrom(body.name, new Date(ms));
     if (seen.sun) sunW.copy(toScene(seen.sun)).normalize();
     sunLocal.copy(sunW).applyQuaternion(turnBack.copy(body.mesh.quaternion).invert());
@@ -465,20 +492,21 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
 
     const perPixel = (2 * Math.tan((camera.fov * RAD) / 2)) / size.h;
     const show = fade(now);
-    for (const { m, sphere, el } of body.moons) {
-      sphere.position.copy(toScene(moonAt(m, ms))).divideScalar(body.R);
+    const centre = body.mesh.position;
+    body.moons.forEach(({ m, sphere, el }, i) => {
+      sphere.position.copy(toScene(sys.moons[i])).divideScalar(body.R);
       const d = camera.position.distanceTo(sphere.position);
       sphere.scale.setScalar(Math.max(m.radius / body.R, (MOON_MIN_PX / 2) * perPixel * d));
       // The label, unless the moon is behind the planet.
       v.copy(sphere.position).sub(camera.position).normalize();
-      const along = -camera.position.dot(v);
-      const behind = along > 0 && along < d && camera.position.clone().addScaledVector(v, along).length() < 1;
+      const along = centre.clone().sub(camera.position).dot(v);
+      const behind = along > 0 && along < d && camera.position.clone().addScaledVector(v, along).distanceTo(centre) < 1;
       v.copy(sphere.position).applyMatrix4(camera.matrixWorldInverse);
-      if (behind || v.z >= 0) { el.style.opacity = '0'; continue; }
+      if (behind || v.z >= 0) { el.style.opacity = '0'; return; }
       v.applyMatrix4(camera.projectionMatrix);
       el.style.opacity = String(show);
       el.style.transform = `translate(${((v.x + 1) / 2) * size.w}px, ${((1 - v.y) / 2) * size.h}px) translate(10px, -50%)`;
-    }
+    });
   }
 
   return {

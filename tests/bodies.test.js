@@ -1,11 +1,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { BODIES, MOONS, axes, moonAt, tiltDeg, turnDays } from '../src/scripts/bodies.js';
+import { BODIES, MOONS, axes, bodyFacts, moonAt, systemAt, tiltDeg, turnDays } from '../src/scripts/bodies.js';
 import { sunOn } from '../src/scripts/planets.js';
 
-// Published axial tilts in degrees (NASA planetary fact sheets): a typo in a
-// pole's RA or Dec shows up here as a wrong tilt.
-const TILT = { Sun: 7.25, Moon: 1.54, Mercury: 0.034, Venus: 177.36, Mars: 25.19, Jupiter: 3.13, Saturn: 26.73, Uranus: 97.77, Neptune: 28.32 };
+// Published axial tilts in degrees (NASA planetary fact sheets; Ceres from
+// NASA's Dawn mission pages): a typo in a pole's RA or Dec shows up here as a
+// wrong tilt.
+const TILT = {
+  Sun: 7.25, Moon: 1.54, Mercury: 0.034, Venus: 177.36, Mars: 25.19, Jupiter: 3.13, Saturn: 26.73, Uranus: 97.77, Neptune: 28.32,
+  Ceres: 4, Pluto: 119.51,
+};
 
 // Published rotation periods in hours.
 const DAY_HOURS = { Mercury: 1407.6, Venus: 5832.5, Moon: 655.7, Mars: 24.62, Jupiter: 9.925, Saturn: 10.656, Uranus: 17.24 };
@@ -30,6 +34,39 @@ describe('the close-up bodies', () => {
       const zx = [z[1] * x[2] - z[2] * x[1], z[2] * x[0] - z[0] * x[2], z[0] * x[1] - z[1] * x[0]];
       assert.ok(zx.every((c, k) => Math.abs(c - y[k]) < 1e-9));
     }
+  });
+
+  // Haumea has no published tilt. Its pole here is its ring's, from the 2017
+  // occultation; a 2024 reading of its gravity field put it at RA 282.9°,
+  // Dec −9.7°, within 3°.
+  it("points Haumea's pole near its gravity-field pole", () => {
+    const { z } = axes('Haumea', 9800);
+    const other = [282.9, -9.7].map((d) => (d * Math.PI) / 180);
+    const along = Math.cos(other[1]) * Math.cos(other[0]) * z[0] + Math.cos(other[1]) * Math.sin(other[0]) * z[1] + Math.sin(other[1]) * z[2];
+    assert.ok(Math.acos(along) * (180 / Math.PI) < 3);
+  });
+
+  it('draws Makemake and Eris upright and says their poles are not measured', () => {
+    for (const name of ['Makemake', 'Eris']) {
+      assert.ok(tiltDeg(name, 9800) < 1e-6, name);
+      assert.equal(bodyFacts(name, Date.UTC(2026, 11, 10)).tilt, 'not measured');
+    }
+  });
+
+  it('turns Eris once per orbit of Dysnomia, and Haumea in under 4 hours', () => {
+    assert.ok(Math.abs(turnDays('Eris') - 15.785899) < 1e-6);
+    assert.ok(Math.abs(turnDays('Haumea') * 24 - 3.9154) < 1e-6);
+  });
+
+  // Charon has 0.122 of Pluto's mass, so the point they go round is 0.122 /
+  // 1.122 of the way from Pluto to Charon: about 2,100 km out, above Pluto's surface.
+  it('swings Pluto and Charon round the point between them', () => {
+    const ms = Date.UTC(2027, 3, 1);
+    const { body, moons } = systemAt('Pluto', ms);
+    const pluto = Math.hypot(...body);
+    assert.ok(pluto > BODIES.Pluto.eq && Math.abs(pluto - 2130) < 30, `${pluto.toFixed(0)} km`);
+    assert.ok(body.every((c, k) => Math.abs(c + 0.122 * moons[0][k]) < 1e-6));
+    assert.deepEqual(systemAt('Jupiter', ms).body, [0, 0, 0]);
   });
 
   it('brings each moon back to its start after one orbit', () => {

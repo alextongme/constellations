@@ -99,7 +99,7 @@ The March 2026 revamp kept the 2020 scene: textured planets, ships, asteroids an
 - The panel covers part of the screen, so the projection is shifted with `camera.setViewOffset` to centre the view in the open sky beside or above it. Labels and picking use the same projection, so they follow without extra code.
 
 **Design system**:
-- **Type**: Chakra Petch 600 for the title and headings, IBM Plex Mono 400 for everything else. Only those two weights load.
+- **Type**: Newsreader 500 for the title and headings, IBM Plex Mono 400 for everything else. Only those two weights load.
 - **Colour**: void `#05060a`, starlight `#ece8df`, and amber `#ffb547` used only for the picked constellation, the active view and the main button.
 - **Surfaces**: one flat, opaque panel with a 1px border; no shadows, no scanlines or grids. One starlight focus ring on every control. Hovers only apply under `(hover: hover) and (pointer: fine)`, and touch screens get touch wording and 40px tap targets.
 - **Motion**: camera flights and the figure drawing honour `prefers-reduced-motion` in JavaScript, because the CSS media query does not reach a WebGL canvas.

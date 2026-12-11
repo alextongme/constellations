@@ -2,7 +2,7 @@ import './styles/main.css';
 import sky from './data/sky.json';
 import { createScene } from './scripts/scene.js';
 import { constellationFacts, stripPosition } from './scripts/sky.js';
-import { PLANETS } from './scripts/planets.js';
+import { DWARF_PLANETS, PLANETS } from './scripts/planets.js';
 import { SPIN_SECONDS, bodyFacts } from './scripts/bodies.js';
 
 const $ = (id) => document.getElementById(id);
@@ -13,7 +13,7 @@ $('star-count').textContent = starCount;
 for (const el of document.querySelectorAll('.js-star-count')) el.textContent = starCount;
 
 // The list, for people who would rather pick than tap: the Sun, the Moon and
-// the planets out from the Sun, then the constellations A to Z.
+// the planets out from the Sun, the dwarf planets, then the constellations A to Z.
 function group(label, options) {
   const el = document.createElement('optgroup');
   el.label = label;
@@ -23,6 +23,7 @@ function group(label, options) {
 const order = sky.constellations.map((c, i) => [c.name, i]).sort(([a], [b]) => a.localeCompare(b));
 $('pick').append(
   group('Sun, Moon and planets', ['Sun', 'Moon', ...PLANETS].map((name) => new Option(name, `body:${name}`))),
+  group('Dwarf planets', DWARF_PLANETS.map((name) => new Option(name, `body:${name}`))),
   group('Constellations', order.map(([name, i]) => new Option(name, String(i)))),
 );
 
@@ -109,10 +110,14 @@ function showBody(name) {
   $('body-width').textContent = f.width;
   $('body-distance').textContent = f.distance;
   const many = f.moons.length > 1;
+  const names = many ? `${f.moons.slice(0, -1).join(', ')} and ${f.moons.at(-1)}` : f.moons[0];
   const moons = f.moons.length === 0 ? ''
-    : ` ${f.moons.join(' and ')} ${many ? 'are' : 'is'} where ${many ? 'they really are' : 'it really is'} on this date, at the real distance. Zoom out to watch ${many ? 'them' : 'it'} go round.`;
+    : ` ${names} ${many ? 'are' : 'is'} where ${many ? 'they really are' : 'it really is'} on this date, at the real distance. Zoom out to watch ${many ? 'them' : 'it'} go round.`;
+  const pair = name === 'Pluto' ? ' Charon is heavy enough that the two circle a point between them, above Pluto.' : '';
   const spin = reduceMotion.matches ? '' : `Spinning ${f.sped} times faster than real: one turn every ${SPIN_SECONDS} seconds.`;
-  $('body-note').textContent = `${spin}${moons} Drag to go round it. The surface is drawn; the shape, tilt and sunlight are real.`.trim();
+  const real = f.poleKnown ? 'the shape, tilt and sunlight are real'
+    : 'the size and sunlight are real, but no one has measured which way its pole points, so it is drawn upright to its orbit';
+  $('body-note').textContent = `${spin}${moons}${pair} Drag to go round it. The surface is drawn; ${real}.`.trim();
 }
 
 $('body-back').addEventListener('click', () => {

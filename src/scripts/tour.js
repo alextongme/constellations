@@ -284,6 +284,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   function start() {
     if (active) return;
     active = true;
+    view.sunlit = true; // close-ups keep to the day side
     setPaused(false);
     root.hidden = false;
     root.classList.remove('is-here');
@@ -315,6 +316,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     narrate([]);
     music.stop();
     view.drift(false);
+    view.sunlit = false;
     root.hidden = true;
     root.classList.remove('is-splash', 'is-here', 'is-paused');
     document.body.classList.remove('is-touring');

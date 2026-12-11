@@ -761,6 +761,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     }
     select(-1);
     markBody(name);
+    close.preload(name);
     if (onBody) onBody(name);
     const from3d = mode === '3d';
     mode = 'sky';
@@ -1070,6 +1071,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     leaveClose,
     setMode,
     drift,
+    set sunlit(on) { close.sunlit = on; },
     setInset,
     home,
     get mode() { return mode; },

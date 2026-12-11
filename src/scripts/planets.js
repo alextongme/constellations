@@ -191,7 +191,7 @@ export function moonOn(date) {
 }
 
 const AU_KM = 149597870.7;
-const SUN_RADIUS_KM = 695700;
+export const SUN_RADIUS_KM = 695700;
 
 // The Sun as seen from Earth: direction, RA and Dec, width and distance.
 export function sunOn(date) {
@@ -209,8 +209,8 @@ export function sunOn(date) {
 
 // For the close-up: from the body, the direction to the Sun (which lights it)
 // and to the Earth (where the view starts), as unit vectors in J2000
-// equatorial axes, and its distance from Earth in km. The Sun has no light
-// direction, being the light.
+// equatorial axes, and its distance from Earth and from the Sun in km. The
+// Sun has no light direction, being the light.
 export function seenFrom(name, date) {
   if (name === 'Sun') {
     const s = sunOn(date);
@@ -218,7 +218,7 @@ export function seenFrom(name, date) {
   }
   if (name === 'Moon') {
     const m = moonOn(date);
-    return { sun: m.sunEq, earth: m.eq.map((c) => -c), km: m.km };
+    return { sun: m.sunEq, earth: m.eq.map((c) => -c), km: m.km, sunKm: sunOn(date).km };
   }
   const T = julianCenturies(date);
   const earth = heliocentric('Earth', T);
@@ -228,6 +228,7 @@ export function seenFrom(name, date) {
     sun: unit(eclipticToEquatorial(helio.map((c) => -c))),
     earth: unit(eclipticToEquatorial(toEarth)),
     km: Math.hypot(...toEarth) * AU_KM,
+    sunKm: Math.hypot(...helio) * AU_KM,
   };
 }
 

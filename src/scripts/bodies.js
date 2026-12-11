@@ -48,6 +48,31 @@ export const BODIES = {
   Eris: { kind: 'Dwarf planet', eq: 1163, polar: 1163, pole: null, w0: 0, rate: 360 / 15.785899 },
 };
 
+// The photographs: a map of each body a spacecraft has been to, the whole
+// globe unrolled flat (public/textures, made by scripts/textures.py; sources
+// in src/data/NOTICE.md). Longitude 0 is at the middle of each map, 180 at
+// Pluto's (centre). The Sun, Ceres and the small moons are still drawn, and
+// so are Haumea, Makemake and Eris, which nothing has ever flown past.
+// relief: the slope of the ground, so the Sun shades real mountains.
+// k: how clouds dim toward the edge of the disc (Minnaert's law: 1 dims
+// like a matt ball). Without it the body is bare dusty ground, which is as
+// bright at the edge as in the middle, like the full Moon.
+// rings: one row across the rings from RING_SPAN_KM[0] out to RING_SPAN_KM[1]
+// from Saturn's centre, with their colour and how much light they stop.
+export const MAPS = {
+  Moon: { map: 'moon.webp', relief: 'moon-relief.webp' },
+  Mercury: { map: 'mercury.webp' },
+  Venus: { map: 'venus.webp', k: 0.9 },
+  Mars: { map: 'mars.webp', k: 0.7 },
+  Jupiter: { map: 'jupiter.webp', k: 0.95 },
+  Saturn: { map: 'saturn.webp', k: 0.95, rings: 'saturn-rings.png' },
+  Uranus: { map: 'uranus.webp', k: 1 },
+  Neptune: { map: 'neptune.webp', k: 1 },
+  Pluto: { map: 'pluto.webp', centre: 180 },
+  Charon: { map: 'charon.webp' },
+};
+export const RING_SPAN_KM = [70000, 141000];
+
 // Moons, each from its position and velocity relative to its planet in JPL
 // Horizons (ICRF, km and km/s) at EPOCH. Each is moved along a circle in the
 // plane those two give, at its real period, so it is where it really is near
@@ -227,5 +252,6 @@ export function bodyFacts(name, ms) {
     moons: moons.map((m) => m.name),
     sped,
     poleKnown: Boolean(b.pole),
+    mapped: Boolean(MAPS[name]),
   };
 }

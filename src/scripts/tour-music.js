@@ -15,8 +15,8 @@ const CHORDS = [ // MIDI note numbers, low to high
 const STARS = [74, 77, 79, 81, 84, 86]; // D minor pentatonic, up high
 const CHORD_S = 16; // each chord's length; the next fades in over its tail
 const FADE_S = 6;
-const LEVEL = 0.36;
-const DUCKED = 0.16; // while the narrator talks: about 15 dB under the voice
+const LEVEL = 0.5;
+const DUCKED = 0.22; // while the narrator talks: about 10 dB under the voice
 const AHEAD_S = 2;
 
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);

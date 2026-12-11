@@ -178,13 +178,16 @@ export const TOUR_STOPS = [
   },
 ];
 
-// The narration: public/audio/narration/<name>.mp3, the title card's first,
-// then one per stop in order. The words are in docs/narration-script.md. A
-// file that is not there yet leaves its card on the reading-time clock.
+// The narration: public/audio/narration/<name>.mp3, recorded line by line.
+// The title card says the three INTRO lines. Each stop says <name>-title as
+// its card comes up and <name>-fact once the camera lands. The words are in
+// docs/narration-script.md. A clip that is not there leaves its card on the
+// reading-time clock.
+export const INTRO_VOICE = ['00-intro-1', '00-intro-2', '00-intro-3'];
 export const VOICE_FILES = [
-  '00-intro', '01-milky-way', '02-sun', '03-mercury', '04-venus', '05-moon', '06-mars',
-  '07-jupiter', '08-saturn', '09-uranus', '10-neptune', '11-pluto', '12-orion', '13-orion-3d',
-  '14-sirius', '15-big-dipper', '16-crux', '17-polaris', '18-andromeda', '19-zoom-out', '20-outro',
+  '01-milky-way', '02-sun', '03-mercury', '04-venus', '05-moon', '06-mars', '07-jupiter',
+  '08-saturn', '09-uranus', '10-neptune', '11-pluto', '12-orion', '13-orion-3d', '14-sirius',
+  '15-big-dipper', '16-crux', '17-polaris', '18-andromeda', '19-zoom-out', '20-outro',
 ];
 
 // The card's words, with any measured numbers filled in. facts is the

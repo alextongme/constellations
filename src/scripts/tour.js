@@ -8,18 +8,24 @@
 // A move starts only when the last one has landed (view.settled), because a
 // close-up that is still flying in or out ignores the next request.
 //
-// The narrator reads each card as the camera lands, and the card waits for
-// them to finish. A clip that is missing or will not load leaves the card on
-// its reading-time clock, so the show runs the same with or without sound.
+// The narrator reads each card a line at a time: the title as the card comes
+// up, then, once the camera has landed, the fact, which the card shows as
+// subtitles in step with the voice (src/data/captions.json, made with the
+// clips by scripts/narration.py). The card waits for the narrator to finish.
+// A clip that is missing or will not load shows the card's own words at once
+// and leaves it on its reading-time clock, so the show runs the same with or
+// without sound.
 // Music (tour-music.js) plays underneath and dips while the narrator talks.
 // While a card is up the camera drifts, a slow turn and push in, so the
 // picture never sits still.
 import { constellationFacts } from './sky.js';
-import { TOUR_STOPS, VOICE_FILES, cardFor, dwellMs } from './tour-stops.js';
+import { INTRO_VOICE, TOUR_STOPS, VOICE_FILES, cardFor, dwellMs } from './tour-stops.js';
 import { createMusic } from './tour-music.js';
+import CAPTIONS from '../data/captions.json';
 
 const SPLASH_MS = 3200;
-const VOICE_GAP_MS = 900; // a beat of quiet after the narrator finishes
+const BEAT_MS = 800; // quiet between one line and the next, after its echo
+const VOICE_GAP_MS = 900; // a beat of quiet after a card's last line
 const SOUND_KEY = 'constellations:sound';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -35,7 +41,8 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
 
   const worlds = TOUR_STOPS.filter((s) => s.body).length;
   const figures = new Set(TOUR_STOPS.filter((s) => s.constellation).map((s) => s.constellation)).size;
-  $('tour-splash-sub').textContent = `${worlds} worlds, ${figures} constellations, one galaxy. Every fact is real. Sit back.`;
+  $('tour-splash-sub').textContent = `${worlds} worlds, ${figures} constellations, one galaxy.`;
+  const splashLines = root.querySelectorAll('.tour__splash .tour__said');
 
   const indexOf = (name) => sky.constellations.findIndex((c) => c.name === name);
 
@@ -49,39 +56,104 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   let last = 0;
   let raf = 0;
 
-  // One audio element for every clip. Its first play is inside the YOLO
+  // One audio element says every line. Its first play is inside the YOLO
   // click, which is what lets Safari play it again later without a tap.
   const voice = new Audio();
-  let cued = -1; // which clip is loaded
-  let speaking = false; // the card's clip has been asked to play and has not finished
-  let voiceMs = 0; // its length, once known
+  const clip = (name) => `${import.meta.env.BASE_URL}audio/narration/${name}.mp3`;
+  let lines = []; // the card's lines still to say: { name, landed, cues, show }
+  let line = null; // the line being said, until it ends
+  let lineAt = 0; // the clock when it was asked to play
+  let quietAt = -Infinity; // the clock when the last line that was heard ended
+  let voiceMs = 0; // the length of the line being said, once known
+  let factDue = 0; // when, after landing, the fact and its beat are over
+  let clock = 0; // show time, which stops while paused
   let soundOn = true;
   try { soundOn = localStorage.getItem(SOUND_KEY) !== 'off'; } catch {}
   voice.muted = !soundOn;
-  const release = () => { speaking = false; };
-  voice.addEventListener('loadedmetadata', () => { voiceMs = Number.isFinite(voice.duration) ? voice.duration * 1000 : 0; });
-  voice.addEventListener('ended', release);
-  voice.addEventListener('error', release);
   const music = createMusic();
-  voice.addEventListener('playing', () => music.duck(true));
-  for (const type of ['pause', 'ended', 'error']) voice.addEventListener(type, () => music.duck(false));
+  voice.addEventListener('loadedmetadata', () => { voiceMs = Number.isFinite(voice.duration) ? voice.duration * 1000 : 0; });
+  voice.addEventListener('playing', () => {
+    if (!line) return;
+    if (line.landed && !line.heard) factDue = elapsed + voiceMs + VOICE_GAP_MS;
+    line.heard = true;
+    subtitle();
+    reveal(line);
+  });
+  voice.addEventListener('ended', () => finish(line));
+  voice.addEventListener('error', () => finish(line));
 
-  // Load clip n while the camera is still flying, so it is ready on landing.
-  function cue(n) {
+  const introLines = () => INTRO_VOICE.map((name, i) => ({ name, show: () => splashLines[i].classList.add('is-said') }));
+  const stopLines = (i) => [
+    { name: `${VOICE_FILES[i]}-title` },
+    { name: `${VOICE_FILES[i]}-fact`, landed: true, cues: CAPTIONS[`${VOICE_FILES[i]}-fact`], show: () => root.classList.add('is-here') },
+  ];
+
+  // A new card's lines, cutting off whatever was being said.
+  function narrate(next) {
     voice.pause();
-    release();
+    line = null;
+    lines = next;
+    quietAt = -Infinity;
+    factDue = 0;
+    for (const l of next) fetch(clip(l.name)).catch(() => {}); // fetched early, so each line starts on its cue
+  }
+  // The next line starts a beat after the last, and a fact only once the
+  // camera has landed.
+  function next() {
+    if (line || !lines.length || paused || clock < quietAt + BEAT_MS) return;
+    if (lines[0].landed && phase !== 'here') return;
+    line = lines.shift();
+    lineAt = clock;
     voiceMs = 0;
-    cued = n;
-    voice.src = `${import.meta.env.BASE_URL}audio/narration/${VOICE_FILES[n]}.mp3`;
+    voice.src = clip(line.name);
+    play();
   }
-  function speak() {
-    speaking = true;
-    if (!paused && !document.hidden) voice.play().catch(release);
+  function play() {
+    const l = line;
+    if (l && !paused && !document.hidden) voice.play().catch((e) => { if (e.name !== 'AbortError') finish(l); });
   }
-  const voiceDue = () => (voiceMs ? voiceMs + VOICE_GAP_MS : 0);
-  // The narrator holds the card while talking, but a clip that stalls never
-  // holds it past twice its time.
-  const holding = (due) => speaking && elapsed < due * 2;
+  function reveal(l) {
+    if (l.shown) return;
+    l.shown = true;
+    if (l.show) l.show();
+  }
+  // A line is over: it ended, would not play, or stalled. Its words show
+  // either way, and only a line that was heard leaves a beat after it.
+  function finish(l) {
+    if (!l || l !== line) return;
+    voice.pause();
+    reveal(l);
+    line = null;
+    if (l.heard) quietAt = clock;
+  }
+  // A line still going at twice its length (or 4 s in, with no length yet)
+  // has stalled.
+  function stalled() {
+    if (line && clock - lineAt > voiceMs * 2 + 4000) finish(line);
+  }
+  // The music dips under each line and through the beats between them, and
+  // comes back up while the camera flies.
+  function duck() {
+    const waiting = lines.length && lines[0].landed && phase !== 'here';
+    music.duck(Boolean(line?.heard || (lines.length && !waiting && quietAt > -Infinity)));
+  }
+  const talking = () => Boolean(line || lines.length);
+  // The subtitle: the phrase of the fact the narrator is on.
+  function subtitle() {
+    const l = line;
+    if (!l?.cues || !l.heard) return;
+    const was = l.cue ?? -1;
+    let i = was;
+    while (i + 1 < l.cues.length && l.cues[i + 1][0] <= voice.currentTime) i++;
+    if (i === was) return;
+    l.cue = i;
+    const text = $('tour-text');
+    text.classList.add('is-subtitle');
+    text.textContent = l.cues[i][1];
+    if (!reduceMotion.matches) {
+      text.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 350, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
+    }
+  }
 
   // Fly to a stop: the moves the list and the view switch make.
   function stage(stop) {
@@ -115,7 +187,8 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     const card = cardFor(stop, c ? constellationFacts(sky, c) : null);
     $('tour-kicker').textContent = card.kicker;
     $('tour-title').textContent = card.title;
-    $('tour-text').textContent = card.text;
+    $('tour-text').textContent = card.text; // until the subtitles take over
+    $('tour-text').classList.remove('is-subtitle');
     $('tour-stat').textContent = card.stat;
     $('tour-stat-label').textContent = card.statLabel;
     $('tour-stat-row').hidden = !card.stat;
@@ -140,7 +213,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     elapsed = 0;
     root.classList.remove('is-here');
     fill(index);
-    cue(index + 1);
+    narrate(stopLines(index));
     if (!reduceMotion.matches) {
       $('tour-card').animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 500, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
     }
@@ -150,16 +223,21 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     raf = requestAnimationFrame(tick);
     const dt = Math.min(100, now - last); // a hidden tab pauses the show
     last = now;
+    if (!paused) clock += dt;
+    stalled();
+    next();
+    duck();
+    subtitle();
     if (phase === 'splash') {
       elapsed += dt;
       if (!staged && view.settled) {
         stage(TOUR_STOPS[0]);
         staged = true;
       }
-      const due = Math.max(SPLASH_MS, voiceDue());
-      if (elapsed < due || holding(due)) return;
+      if (elapsed < SPLASH_MS || talking() || clock < quietAt + VOICE_GAP_MS) return;
       root.classList.remove('is-splash');
       phase = staged ? 'travel' : 'waiting';
+      narrate(stopLines(0));
       return;
     }
     if (phase === 'waiting' && view.settled) {
@@ -170,17 +248,15 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     if (phase === 'travel' && view.settled) {
       phase = 'here';
       elapsed = 0;
-      root.classList.add('is-here');
       view.drift(!paused);
-      if (cued !== index + 1) cue(index + 1);
-      speak();
+      next(); // the fact, if the title is done
       return;
     }
     if (phase === 'here' && !paused) {
       elapsed += dt;
-      const due = Math.max(dwell, voiceDue());
-      segments[index].style.setProperty('--fill', String(Math.min(1, elapsed / due)));
-      if (elapsed >= due && !holding(due)) go(index + 1);
+      const due = Math.max(dwell, factDue);
+      segments[index].style.setProperty('--fill', String(lines.length ? 0 : Math.min(1, elapsed / due)));
+      if (elapsed >= due && !talking()) go(index + 1);
     }
   }
 
@@ -191,9 +267,8 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     $('tour-pause').setAttribute('aria-pressed', String(on));
     music.hold(on);
     view.drift(!on && phase === 'here');
-    if (!speaking) return;
     if (on) voice.pause();
-    else voice.play().catch(release);
+    else play();
   }
 
   function setSound(on) {
@@ -216,12 +291,13 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     // The first stop flies while the title card is up.
     index = 0;
     fill(0);
-    cue(0);
-    speak(); // inside the click, so the browser lets it play
-    music.start(); // likewise
+    splashLines.forEach((el) => el.classList.remove('is-said'));
     staged = false;
     phase = 'splash';
     elapsed = 0;
+    narrate(introLines());
+    next(); // inside the click, so the browser lets it play
+    music.start(); // likewise
     last = performance.now();
     raf = requestAnimationFrame(tick);
     $('tour-pause').focus({ preventScroll: true });
@@ -233,8 +309,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     active = false;
     phase = 'off';
     cancelAnimationFrame(raf);
-    voice.pause();
-    release();
+    narrate([]);
     music.stop();
     view.drift(false);
     root.hidden = true;
@@ -255,9 +330,8 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   document.addEventListener('visibilitychange', () => {
     if (!active) return;
     music.hold(document.hidden || paused);
-    if (!speaking) return;
     if (document.hidden) voice.pause();
-    else if (!paused) voice.play().catch(release);
+    else play();
   });
 
   return {

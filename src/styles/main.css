@@ -700,7 +700,6 @@ kbd {
   letter-spacing: 0.32em;
   text-transform: uppercase;
   color: var(--amber);
-  animation: tour-fade 0.8s 0.2s both;
 }
 
 .tour__splash-title {
@@ -717,8 +716,13 @@ kbd {
   font-size: 13px;
   line-height: 1.6;
   color: var(--dim);
-  animation: tour-fade 0.8s 0.9s both;
 }
+
+.tour__splash-sub > * { display: block; }
+
+/* Each line of the title card shows as the narrator says it */
+.tour__said { opacity: 0; }
+.tour__said.is-said { opacity: 1; animation: tour-fade 0.8s both; }
 
 @keyframes tour-splash {
   0% { opacity: 0; letter-spacing: 0.4em; filter: blur(14px); }
@@ -728,8 +732,8 @@ kbd {
 
 @keyframes tour-fade { from { opacity: 0; transform: translateY(8px); } }
 
-/* The story card: kicker and title as the camera sets off, the fact and
-   the big number once it lands */
+/* The story card: kicker and title as the camera sets off and the narrator
+   says the title, the fact and the big number as the narrator starts the fact */
 .tour__card {
   position: absolute;
   left: 32px;
@@ -774,6 +778,14 @@ kbd {
   text-wrap: pretty;
 }
 
+/* While the narrator reads the fact, the card shows the phrase being said */
+.tour__text.is-subtitle {
+  min-height: 3em;
+  font-size: 17px;
+  line-height: 1.5;
+  color: var(--starlight);
+}
+
 .tour__stat {
   display: flex;
   align-items: baseline;
@@ -813,6 +825,7 @@ kbd {
   .tour__rec,
   .tour__splash,
   .tour__splash > *,
+  .tour__said,
   .tour__card,
   .tour__more > * { animation: none; transition: none; }
 }

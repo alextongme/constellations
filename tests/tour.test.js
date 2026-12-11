@@ -1,9 +1,9 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { BODIES } from '../src/scripts/bodies.js';
 import { constellationFacts } from '../src/scripts/sky.js';
-import { TOUR_STOPS, VOICE_FILES, cardFor, dwellMs } from '../src/scripts/tour-stops.js';
+import { INTRO_VOICE, TOUR_STOPS, VOICE_FILES, cardFor, dwellMs } from '../src/scripts/tour-stops.js';
 
 const sky = JSON.parse(readFileSync(new URL('../src/data/sky.json', import.meta.url), 'utf8'));
 
@@ -29,9 +29,24 @@ describe('YOLO mode stops', () => {
     }
   });
 
-  it('has one narration file for the title card and one per stop, in order', () => {
-    assert.equal(VOICE_FILES.length, TOUR_STOPS.length + 1);
-    VOICE_FILES.forEach((name, i) => assert.ok(name.startsWith(`${String(i).padStart(2, '0')}-`), `${name} is out of order`));
+  it('has a title and a fact clip for every stop, in order, and every clip is there', () => {
+    assert.equal(VOICE_FILES.length, TOUR_STOPS.length);
+    VOICE_FILES.forEach((name, i) => assert.ok(name.startsWith(`${String(i + 1).padStart(2, '0')}-`), `${name} is out of order`));
+    const clips = [...INTRO_VOICE, ...VOICE_FILES.flatMap((name) => [`${name}-title`, `${name}-fact`])];
+    for (const clip of clips) assert.ok(existsSync(new URL(`../public/audio/narration/${clip}.mp3`, import.meta.url)), `no clip ${clip}.mp3`);
+  });
+
+  it('has subtitles for every fact, in order and timed from the start', () => {
+    const captions = JSON.parse(readFileSync(new URL('../src/data/captions.json', import.meta.url), 'utf8'));
+    for (const name of VOICE_FILES) {
+      const cues = captions[`${name}-fact`];
+      assert.ok(cues?.length, `no subtitles for ${name}`);
+      assert.equal(cues[0][0], 0, `${name} starts with no subtitle up`);
+      cues.forEach(([t, words], i) => {
+        assert.ok(words, `${name} has an empty subtitle`);
+        if (i) assert.ok(t >= cues[i - 1][0], `${name} subtitles go back in time`);
+      });
+    }
   });
 
   it('starts and ends facing the centre of the galaxy', () => {

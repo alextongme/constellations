@@ -1,0 +1,410 @@
+{
+ "01-milky-way-fact": [
+  [
+   0.0,
+   "You are facing the centre of our galaxy,"
+  ],
+  [
+   5.26,
+   "26,000 light-years away, behind Sagittarius."
+  ],
+  [
+   8.76,
+   "A black hole four million times the mass of the Sun sits there."
+  ],
+  [
+   14.94,
+   "The light from there set out during the last Ice Age."
+  ]
+ ],
+ "02-sun-fact": [
+  [
+   0.0,
+   "The sunlight on your face left the Sun eight minutes ago."
+  ],
+  [
+   4.82,
+   "Before that, its energy spent tens of thousands of years,"
+  ],
+  [
+   11.1,
+   "by some estimates over 100,000,"
+  ],
+  [
+   15.64,
+   "bouncing its way out from the core."
+  ],
+  [
+   18.76,
+   "It holds 99.8 percent of all the mass in the Solar System."
+  ]
+ ],
+ "03-mercury-fact": [
+  [
+   0.0,
+   "On average, Mercury is Earth's closest planet."
+  ],
+  [
+   4.7,
+   "Not Venus."
+  ],
+  [
+   6.92,
+   "It is the closest planet to every other planet too,"
+  ],
+  [
+   10.96,
+   "because it never strays far from the Sun."
+  ],
+  [
+   13.22,
+   "And it has ice, in polar craters sunlight never reaches."
+  ],
+  [
+   19.14,
+   "A year there lasts just 88 days."
+  ]
+ ],
+ "04-venus-fact": [
+  [
+   0.0,
+   "Venus takes 243 Earth days to spin once,"
+  ],
+  [
+   4.14,
+   "longer than its 225-day year."
+  ],
+  [
+   9.2,
+   "It spins backwards, so the Sun rises in the west."
+  ],
+  [
+   14.44,
+   "It is hotter than Mercury:"
+  ],
+  [
+   16.96,
+   "over 450 degrees Celsius on the ground."
+  ],
+  [
+   21.74,
+   "Hot enough to melt lead, day and night."
+  ]
+ ],
+ "05-moon-fact": [
+  [
+   0.0,
+   "The Sun is about 400 times wider than the Moon and about 400 times farther away,"
+  ],
+  [
+   6.6,
+   "so the Moon covers it almost exactly."
+  ],
+  [
+   10.98,
+   "That coincidence is why we get total eclipses."
+  ],
+  [
+   15.44,
+   "The Moon is drifting away, 3.8 centimetres farther every year."
+  ],
+  [
+   21.48,
+   "One day, the eclipses will stop."
+  ]
+ ],
+ "06-mars-fact": [
+  [
+   0.0,
+   "Sunsets on Mars are blue."
+  ],
+  [
+   3.12,
+   "Its fine dust sends blue light toward you around the setting Sun,"
+  ],
+  [
+   7.6,
+   "while the rest of the sky glows butterscotch."
+  ],
+  [
+   12.38,
+   "Its volcano, Olympus Mons,"
+  ],
+  [
+   15.18,
+   "is about two and a half times as tall as Everest."
+  ]
+ ],
+ "07-jupiter-fact": [
+  [
+   0.0,
+   "Jupiter is so heavy that it does not really orbit the Sun."
+  ],
+  [
+   4.98,
+   "The two circle a point just outside the Sun's surface."
+  ],
+  [
+   9.8,
+   "It weighs more than twice as much as all the other planets put together."
+  ],
+  [
+   15.0,
+   "And a day there lasts just 9 hours and 55 minutes."
+  ]
+ ],
+ "08-saturn-fact": [
+  [
+   0.0,
+   "Saturn is less dense than water."
+  ],
+  [
+   3.78,
+   "Its main rings are about 270,000 kilometres across,"
+  ],
+  [
+   8.5,
+   "but mostly only about 10 metres thick."
+  ],
+  [
+   12.82,
+   "Far thinner, for their size, than a sheet of paper."
+  ]
+ ],
+ "09-uranus-fact": [
+  [
+   0.0,
+   "Uranus rolls round the Sun on its side, tipped over 98 degrees."
+  ],
+  [
+   6.38,
+   "Each pole gets 42 years of sunlight, then 42 years of night."
+  ],
+  [
+   13.18,
+   "William Herschel, who found it in 1781,"
+  ],
+  [
+   17.18,
+   "wanted to call it George's Star, after his king."
+  ]
+ ],
+ "10-neptune-fact": [
+  [
+   0.0,
+   "Neptune was found with maths before anyone saw it."
+  ],
+  [
+   4.2,
+   "In 1846, Urbain Le Verrier worked out where it had to be."
+  ],
+  [
+   11.1,
+   "And it was there."
+  ],
+  [
+   13.88,
+   "Its winds reach 2,000 kilometres an hour,"
+  ],
+  [
+   18.06,
+   "the fastest in the Solar System."
+  ],
+  [
+   22.04,
+   "One orbit takes 165 years."
+  ],
+  [
+   26.92,
+   "Its first since we found it ended in 2011."
+  ]
+ ],
+ "11-pluto-fact": [
+  [
+   0.0,
+   "Pluto has not finished one orbit since it was found in 1930."
+  ],
+  [
+   6.54,
+   "Its first lap ends in 2178."
+  ],
+  [
+   11.7,
+   "In 2015, New Horizons found a heart on it:"
+  ],
+  [
+   17.38,
+   "a plain of frozen nitrogen about 1,000 kilometres wide."
+  ]
+ ],
+ "12-orion-fact": [
+  [
+   0.0,
+   "Betelgeuse, the red shoulder,"
+  ],
+  [
+   3.44,
+   "is so big that in the Sun's place it would swallow every planet out to Mars."
+  ],
+  [
+   12.04,
+   "In 2019, it suddenly lost nearly two-thirds of its light."
+  ],
+  [
+   18.88,
+   "It had coughed out a cloud of dust."
+  ]
+ ],
+ "13-orion-3d-fact": [
+  [
+   0.0,
+   "These are the same stars, seen from the side."
+  ],
+  [
+   3.76,
+   "They only line up from Earth:"
+  ],
+  [
+   6.38,
+   "they are 26 to 1,977 light-years away."
+  ],
+  [
+   13.46,
+   "From almost anywhere else in space, there is no hunter."
+  ]
+ ],
+ "14-sirius-fact": [
+  [
+   0.0,
+   "Sirius is the brightest star in the night sky,"
+  ],
+  [
+   3.7,
+   "just 8.6 light-years away."
+  ],
+  [
+   7.24,
+   "It has a hidden partner, Sirius B: the burnt-out core of a star,"
+  ],
+  [
+   14.54,
+   "as heavy as the Sun but squeezed to the size of Earth."
+  ],
+  [
+   19.8,
+   "A teaspoon of it would weigh about as much as a bus."
+  ]
+ ],
+ "15-big-dipper-fact": [
+  [
+   0.0,
+   "It is seven stars inside Ursa Major, the great bear."
+  ],
+  [
+   5.94,
+   "Five of them were born together,"
+  ],
+  [
+   7.54,
+   "and still travel through space as a family."
+  ],
+  [
+   12.56,
+   "The other two are going their own way."
+  ],
+  [
+   16.06,
+   "In about 100,000 years, the Dipper will look quite different."
+  ]
+ ],
+ "16-crux-fact": [
+  [
+   0.0,
+   "The smallest of all 88 constellations is on five national flags:"
+  ],
+  [
+   6.64,
+   "Australia, Brazil, New Zealand, Papua New Guinea and Samoa."
+  ],
+  [
+   13.56,
+   "From most of the United States and Europe, it never rises."
+  ]
+ ],
+ "17-polaris-fact": [
+  [
+   0.0,
+   "Polaris is only about the 48th brightest star."
+  ],
+  [
+   4.64,
+   "It matters because Earth's axis points at it,"
+  ],
+  [
+   8.06,
+   "and the axis slowly wobbles like a spinning top,"
+  ],
+  [
+   13.02,
+   "once every 26,000 years."
+  ],
+  [
+   15.7,
+   "In about 12,000 years, Vega will be the North Star."
+  ]
+ ],
+ "18-andromeda-fact": [
+  [
+   0.0,
+   "In Andromeda is a faint smudge you can see without a telescope:"
+  ],
+  [
+   4.96,
+   "the Andromeda Galaxy."
+  ],
+  [
+   7.62,
+   "About a trillion stars, two and a half million light-years away."
+  ],
+  [
+   13.56,
+   "The light reaching you tonight left it before our species existed."
+  ]
+ ],
+ "19-zoom-out-fact": [
+  [
+   0.0,
+   "Every star here is within about 3,200 light-years of us."
+  ],
+  [
+   5.46,
+   "The Milky Way is about 100,000 light-years across,"
+  ],
+  [
+   10.06,
+   "home to 100 to 400 billion stars."
+  ],
+  [
+   15.02,
+   "Shrink it to a dinner plate,"
+  ],
+  [
+   16.9,
+   "and everything in this sky fits in a bubble about the size of a marble."
+  ]
+ ],
+ "20-outro-fact": [
+  [
+   0.0,
+   "Drag to look around, pick anything from the list,"
+  ],
+  [
+   4.0,
+   "or press Play to run time."
+  ],
+  [
+   7.66,
+   "The planets are where they really are today."
+  ]
+ ]
+}

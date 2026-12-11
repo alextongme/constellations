@@ -224,6 +224,8 @@ button, select {
   font-size: 12px;
 }
 
+.brief__row[hidden] { display: none; }
+
 .brief__row dt {
   letter-spacing: 0.08em;
   text-transform: uppercase;

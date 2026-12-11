@@ -514,20 +514,14 @@ kbd {
 }
 
 /* ── Footer ── */
-.hud__credit {
-  font-size: 11px;
-  letter-spacing: 0.06em;
-  color: var(--dim);
-}
-
-.hud__credit a {
-  color: var(--starlight);
-  border-bottom: 1px solid var(--line);
-  transition: border-color 0.2s;
-}
+/* The spacer and the links share the free width equally, so the time
+   controls stay centred in the bar. */
+.hud__spacer { flex: 1; }
 
 .hud__social-links {
+  flex: 1;
   display: flex;
+  justify-content: flex-end;
   align-items: center;
   gap: 16px;
 }
@@ -548,8 +542,7 @@ kbd {
 /* ── Hovers: only with a mouse, mirrored on keyboard focus ── */
 .hud__back:focus-visible { color: var(--starlight); border-color: var(--starlight); }
 .hud__btn:focus-visible,
-.brief__find select:focus-visible,
-.hud__credit a:focus-visible { border-color: var(--starlight); }
+.brief__find select:focus-visible { border-color: var(--starlight); }
 .brief__close:focus-visible,
 .mode__btn:focus-visible,
 .time__btn:focus-visible,
@@ -559,8 +552,7 @@ kbd {
 
 @media (hover: hover) and (pointer: fine) {
   .hud__btn:hover,
-  .brief__find select:hover,
-  .hud__credit a:hover { border-color: var(--starlight); }
+  .brief__find select:hover { border-color: var(--starlight); }
   .brief__close:hover,
   .mode__btn:hover,
   .time__btn:not(:disabled):hover,
@@ -902,13 +894,6 @@ kbd {
   }
 
   .hud__social-links { gap: 4px; }
-
-  .hud__credit a { position: relative; }
-  .hud__credit a::after {
-    content: '';
-    position: absolute;
-    inset: -14px 0;
-  }
 }
 
 /* ── Phones: the panel becomes a sheet at the bottom, above the footer ── */
@@ -945,7 +930,7 @@ kbd {
   .brief__row { padding: 7px 0; }
 
   .hud__bar--bottom { padding-top: 8px; flex-wrap: wrap; row-gap: 8px; }
-  .hud__credit-wrap { display: none; }
+  .hud__spacer { display: none; }
   .time { order: -1; flex: 1 1 100%; }
   .time__date { flex: 1; }
   .hud__social-links { margin-left: auto; }

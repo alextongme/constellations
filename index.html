@@ -20,7 +20,10 @@
 
     <div class="hud">
       <header class="hud__bar">
-        <h1 class="hud__title">constellations</h1>
+        <div class="hud__lead">
+          <a class="hud__back" href="https://alextong.me/work" target="_top"><span class="hud__back-arrow" aria-hidden="true">&larr;</span><span class="hud__back-word">Back</span></a>
+          <h1 class="hud__title">constellations</h1>
+        </div>
         <div class="hud__actions">
           <button class="yolo-btn" id="tour-start" type="button" aria-controls="tour"><span class="yolo-btn__icon" aria-hidden="true"></span>YOLO<span class="yolo-btn__more"> mode</span></button>
           <div class="mode" role="group" aria-label="View">
@@ -176,5 +179,16 @@
     </div>
 
     <script type="module" src="/src/main.js"></script>
+    <script>
+      // On alextong.me this page runs in a frame, and the page around it decides
+      // where Back goes: the page the visitor came from, or alextong.me/work. A
+      // click with a modifier key keeps the link's own behaviour (a new tab).
+      document.querySelector('.hud__back').addEventListener('click', function (event) {
+        if (window.parent === window || event.button !== 0) return;
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        window.parent.postMessage({ type: 'portfolio-app:back' }, location.origin);
+      });
+    </script>
   </body>
 </html>

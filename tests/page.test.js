@@ -8,6 +8,7 @@ const html = read('index.html');
 const sources = {
   'src/main.js': read('src/main.js'),
   'src/scripts/scene.js': read('src/scripts/scene.js'),
+  'src/scripts/tour.js': read('src/scripts/tour.js'),
 };
 
 const htmlIds = [...html.matchAll(/\sid="([^"]+)"/g)].map(([, id]) => id);

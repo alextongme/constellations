@@ -781,6 +781,18 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     });
   }
 
+  // Back to where the page opens: the sky view, facing the centre of the galaxy.
+  function home() {
+    if (mode === 'close') {
+      leaveClose(home);
+      return;
+    }
+    select(-1);
+    mode = 'sky';
+    const dist = SKY_DIST.start;
+    animateTo({ target: new THREE.Vector3(), dir: galacticCentre.clone().negate(), dist, mix: 0, fov: skyFov(dist) }, MODE_MS);
+  }
+
   function setMode(next) {
     if (mode === 'close') {
       leaveClose(next === '3d' ? () => setMode('3d') : null);
@@ -1040,7 +1052,10 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     leaveClose,
     setMode,
     setInset,
+    home,
     get mode() { return mode; },
+    // Nothing on its way anywhere: no turn under way, no close-up flying in or out.
+    get settled() { return !tween && (close.phase === 'off' || close.phase === 'on'); },
     get time() { return time; },
     get playing() { return playing; },
     play(on) {

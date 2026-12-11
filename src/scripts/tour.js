@@ -9,18 +9,21 @@
 // close-up that is still flying in or out ignores the next request.
 //
 // The narrator reads each card a line at a time: the title as the card comes
-// up, then, once the camera has landed, the fact, which the card shows as
-// subtitles in step with the voice (src/data/captions.json, made with the
-// clips by scripts/narration.py). The card waits for the narrator to finish.
-// A clip that is missing or will not load shows the card's own words at once
-// and leaves it on its reading-time clock, so the show runs the same with or
-// without sound.
+// up, then, once the camera has landed, the fact, shown as subtitles along
+// the bottom, centred as in a film, in step with the voice
+// (src/data/captions.json, made with the clips by scripts/narration.py). The
+// card waits for the narrator to finish. A clip that is missing or will not
+// load shows the fact in the card instead and leaves it on its reading-time
+// clock, so the show runs the same with or without sound.
 // Music (tour-music.js) plays underneath and dips while the narrator talks.
 // While a card is up the camera drifts, a slow turn and push in, so the
 // picture never sits still.
+// The show carries on out of sight (frames.js): switch desktops and the
+// narrator keeps talking, and the camera is further along on the way back.
 import { constellationFacts } from './sky.js';
 import { INTRO_VOICE, TOUR_STOPS, VOICE_FILES, cardFor, dwellMs } from './tour-stops.js';
 import { createMusic } from './tour-music.js';
+import { everyFrame } from './frames.js';
 import CAPTIONS from '../data/captions.json';
 
 const SPLASH_MS = 3200;
@@ -54,7 +57,8 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   let elapsed = 0;
   let dwell = 0;
   let last = 0;
-  let raf = 0;
+  let frames = null; // stops the frame loop
+  let sounded = false; // this stop's move has had its sound
 
   // One audio element says every line. Its first play is inside the YOLO
   // click, which is what lets Safari play it again later without a tap.
@@ -110,7 +114,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   }
   function play() {
     const l = line;
-    if (l && !paused && !document.hidden) voice.play().catch((e) => { if (e.name !== 'AbortError') finish(l); });
+    if (l && !paused) voice.play().catch((e) => { if (e.name !== 'AbortError') finish(l); });
   }
   function reveal(l) {
     if (l.shown) return;
@@ -118,10 +122,14 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     if (l.show) l.show();
   }
   // A line is over: it ended, would not play, or stalled. Its words show
-  // either way, and only a line that was heard leaves a beat after it.
+  // either way, and only a line that was heard leaves a beat after it. A fact
+  // that was heard takes its subtitle with it; one that never played shows
+  // in the card.
   function finish(l) {
     if (!l || l !== line) return;
     voice.pause();
+    if (l.cues && l.heard) $('tour-subtitle').classList.remove('is-on');
+    else if (l.cues) $('tour-card').classList.remove('has-subtitles');
     reveal(l);
     line = null;
     if (l.heard) quietAt = clock;
@@ -147,9 +155,9 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     while (i + 1 < l.cues.length && l.cues[i + 1][0] <= voice.currentTime) i++;
     if (i === was) return;
     l.cue = i;
-    const text = $('tour-text');
-    text.classList.add('is-subtitle');
+    const text = $('tour-subtitle');
     text.textContent = l.cues[i][1];
+    text.classList.add('is-on');
     if (!reduceMotion.matches) {
       text.animate([{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 350, easing: 'cubic-bezier(0.2, 0.7, 0.2, 1)' });
     }
@@ -157,6 +165,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
 
   // Fly to a stop: the moves the list and the view switch make.
   function stage(stop) {
+    sounded = false;
     if (stop.body) {
       view.goTo(stop.body);
       syncMode();
@@ -187,8 +196,10 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     const card = cardFor(stop, c ? constellationFacts(sky, c) : null);
     $('tour-kicker').textContent = card.kicker;
     $('tour-title').textContent = card.title;
-    $('tour-text').textContent = card.text; // until the subtitles take over
-    $('tour-text').classList.remove('is-subtitle');
+    $('tour-text').textContent = card.text; // on screen only if the fact has no subtitles
+    $('tour-card').classList.toggle('has-subtitles', Boolean(CAPTIONS[`${VOICE_FILES[i]}-fact`]));
+    $('tour-subtitle').classList.remove('is-on');
+    $('tour-subtitle').textContent = '';
     $('tour-stat').textContent = card.stat;
     $('tour-stat-label').textContent = card.statLabel;
     $('tour-stat-row').hidden = !card.stat;
@@ -220,8 +231,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   }
 
   function tick(now) {
-    raf = requestAnimationFrame(tick);
-    const dt = Math.min(100, now - last); // a hidden tab pauses the show
+    const dt = Math.min(document.hidden ? 1000 : 100, now - last); // hidden, frames can come a second apart
     last = now;
     if (!paused) clock += dt;
     stalled();
@@ -242,7 +252,6 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     }
     if (phase === 'waiting' && view.settled) {
       stage(TOUR_STOPS[index]);
-      music.whoosh();
       phase = 'travel';
       return;
     }
@@ -302,7 +311,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     music.start(); // likewise
     music.opening();
     last = performance.now();
-    raf = requestAnimationFrame(tick);
+    frames = everyFrame(tick);
     $('tour-pause').focus({ preventScroll: true });
   }
 
@@ -311,7 +320,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     if (!active) return;
     active = false;
     phase = 'off';
-    cancelAnimationFrame(raf);
+    frames();
     narrate([]);
     music.stop();
     view.drift(false);
@@ -322,6 +331,16 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     $('tour-start').focus({ preventScroll: true });
   }
 
+  // One sound a stop, for the move that matters: the dive in to a body (not
+  // the pull out and turn before it), or else the stop's first move. The
+  // first stop flies under the title card, which has its own.
+  view.onMove = (kind, ms) => {
+    if (!active || phase === 'splash' || sounded) return;
+    if (TOUR_STOPS[index].body && kind !== 'in') return;
+    sounded = true;
+    music.move(kind, ms);
+  };
+
   $('tour-start').addEventListener('click', start);
   $('tour-exit').addEventListener('click', stop);
   $('tour-pause').addEventListener('click', () => setPaused(!paused));
@@ -329,13 +348,6 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   $('tour-back').addEventListener('click', () => go(index - 1));
   $('tour-sound').addEventListener('click', () => setSound(!soundOn));
   setSound(soundOn);
-  // A hidden tab stops the frames, so the narrator and music stop with them.
-  document.addEventListener('visibilitychange', () => {
-    if (!active) return;
-    music.hold(document.hidden || paused);
-    if (document.hidden) voice.pause();
-    else play();
-  });
 
   return {
     start,

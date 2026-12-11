@@ -737,7 +737,7 @@ kbd {
 .tour__card {
   position: absolute;
   left: 32px;
-  bottom: 92px;
+  bottom: 168px; /* above two lines of subtitles */
   z-index: 2;
   width: min(440px, calc(100% - 64px));
   transition: opacity 0.5s;
@@ -778,13 +778,37 @@ kbd {
   text-wrap: pretty;
 }
 
-/* While the narrator reads the fact, the card shows the phrase being said */
-.tour__text.is-subtitle {
-  min-height: 3em;
-  font-size: 17px;
-  line-height: 1.5;
-  color: var(--starlight);
+/* With subtitles the fact is said, not printed: the card keeps it for screen readers */
+.has-subtitles .tour__text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
+
+/* Subtitles, as in a film: the phrase being said, centred above the bar */
+.tour__subtitle {
+  position: absolute;
+  left: 50%;
+  bottom: 88px;
+  z-index: 3;
+  width: min(760px, calc(100% - 64px));
+  transform: translateX(-50%);
+  font-size: 21px;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--starlight);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.95), 0 0 18px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+.tour__subtitle.is-on { opacity: 1; }
+.is-splash .tour__subtitle { opacity: 0; }
 
 .tour__stat {
   display: flex;
@@ -827,6 +851,7 @@ kbd {
   .tour__splash > *,
   .tour__said,
   .tour__card,
+  .tour__subtitle,
   .tour__more > * { animation: none; transition: none; }
 }
 
@@ -894,7 +919,8 @@ kbd {
   .tour__bar--bottom { justify-content: center; }
   .tour__progress { position: absolute; top: -1px; left: 0; right: 0; gap: 2px; max-width: none; }
   .tour__seg { border-radius: 0; }
-  .tour__card { left: 16px; bottom: 68px; width: calc(100% - 32px); }
+  .tour__card { left: 16px; bottom: 124px; width: calc(100% - 32px); }
+  .tour__subtitle { bottom: 64px; width: calc(100% - 32px); font-size: 16px; }
   .tour__title { font-size: 28px; margin-bottom: 10px; }
   .tour__text { font-size: 13px; line-height: 1.55; }
   .tour__stat { margin-top: 12px; padding-top: 10px; }
@@ -912,7 +938,8 @@ kbd {
   .brief__label { display: none; }
 
   .tour__bar { height: 44px; }
-  .tour__card { bottom: 56px; width: min(520px, calc(100% - 48px)); }
+  .tour__card { bottom: 104px; width: min(520px, calc(100% - 48px)); }
+  .tour__subtitle { bottom: 52px; font-size: 16px; }
   .tour__title { font-size: 24px; margin-bottom: 8px; }
   .tour__text { font-size: 12px; line-height: 1.5; }
   .tour__stat { margin-top: 8px; padding-top: 8px; }

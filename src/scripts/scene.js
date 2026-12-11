@@ -6,8 +6,9 @@ import {
   equatorialToScene, starColor, starPositions, unitFromRaDec, SKY_RADIUS,
 } from './sky.js';
 import { DWARF_PLANETS, PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn, sunOn } from './planets.js';
-import { createCloseup } from './closeup.js';
+import { IN_MS, OUT_MS, createCloseup } from './closeup.js';
 import { createBloom } from './bloom.js';
+import { everyFrame } from './frames.js';
 
 // In the sky view the camera sits beside the Sun and its distance from it is
 // the zoom: closer means a narrower field of view. The stars are 1000 units
@@ -631,6 +632,12 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
 
   // ── Tweens between views ──
   let tween = null;
+  // Told of each camera move as it sets off, for YOLO mode's sound effects:
+  // turn, in or out of a close-up, out to 3D (space) or back to the sky.
+  let onMove = null;
+  function moved(kind, ms) {
+    if (onMove && ms > 0) onMove(kind, ms);
+  }
   function currentState() {
     const offset = camera.position.clone().sub(controls.target);
     return {
@@ -647,6 +654,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     if (reduceMotion.matches) ms = 0;
     tween = { from, to, start: performance.now(), ms, turn: new THREE.Quaternion().setFromUnitVectors(from.dir, to.dir), then };
     controls.enabled = false;
+    moved(to.mix > from.mix + 0.01 ? 'space' : to.mix < from.mix - 0.01 ? 'sky' : 'turn', ms);
   }
 
   function stepTween(now) {
@@ -770,6 +778,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
       mode = 'close';
       controls.enabled = false;
       close.open(name, time, camera.fov, size.h);
+      moved('in', reduceMotion.matches ? 0 : IN_MS);
     });
   }
 
@@ -792,6 +801,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
       dirty = true;
       if (next) next();
     });
+    moved('out', reduceMotion.matches ? 0 : OUT_MS);
   }
 
   // Back to where the page opens: the sky view, facing the centre of the galaxy.
@@ -958,8 +968,9 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   const lastView = new THREE.Matrix4();
   const lastProjection = new THREE.Matrix4();
   function frame(now) {
-    requestAnimationFrame(frame);
-    const dt = Math.min(0.1, (now - lastFrame) / 1000);
+    // A hidden page's frames come a second apart at worst, so it may take a
+    // bigger step; a visible one never jumps more than a tenth of a second.
+    const dt = Math.min(document.hidden ? 1 : 0.1, (now - lastFrame) / 1000);
     lastFrame = now;
     if (playing) {
       setTime(time + dt * rate * DAY_MS);
@@ -1022,7 +1033,8 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     }
 
     // When nothing moves or changes, the last frame still stands: skip it.
-    if (!(moved || dirty || tween || playing || close.active || drawing)) return;
+    // Out of sight nothing is drawn either; the first frame back catches up.
+    if (document.hidden || !(moved || dirty || tween || playing || close.active || drawing)) return;
     dirty = false;
     lastView.copy(camera.matrixWorld);
     lastProjection.copy(camera.projectionMatrix);
@@ -1051,7 +1063,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
       bloom.end();
     }
   }
-  requestAnimationFrame(frame);
+  everyFrame(frame);
 
   window.addEventListener('resize', () => {
     size.w = window.innerWidth;
@@ -1072,6 +1084,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     drift,
     setInset,
     home,
+    set onMove(fn) { onMove = fn; },
     get mode() { return mode; },
     // Nothing on its way anywhere: no turn under way, no close-up flying in or out.
     get settled() { return !tween && (close.phase === 'off' || close.phase === 'on'); },

@@ -3,11 +3,16 @@
 // drone, and now and then a high note, like a star coming out. It dips while
 // the narrator talks, follows the Sound button, and stops when the show does.
 // The show's sound effects come from here too, so they pause and mute with
-// it: a rise and a boom under the title card, a whoosh as the camera sets
-// off, and a low thump with a glint as it lands. They never dip.
+// it: a rise and a boom under the title card, a sound for each kind of move
+// the camera makes, and a low thump with a glint as it lands. They never dip.
+// No two are quite alike: each is pitched, timed and placed a little
+// differently every time it plays.
+// They sound from the back of the narrator's room: the same hall the voice
+// was given (scripts/narration.py), but less of them direct, with the top
+// end lost to the air, far more of the hall, and an echo off the far wall.
 //
 // Notes are scheduled a little ahead against the audio clock, so a suspended
-// context (Pause, or a hidden tab) holds the music instead of piling it up.
+// context (Pause) holds the music instead of piling it up.
 
 const CHORDS = [ // MIDI note numbers, low to high
   [38, 45, 53, 57, 64], // D minor, add 9
@@ -21,13 +26,24 @@ const FADE_S = 6;
 const LEVEL = 0.5;
 const DUCKED = 0.22; // while the narrator talks: about 10 dB under the voice
 const AHEAD_S = 2;
-const FX_LEVEL = 0.6;
+const FX_LEVEL = 0.75;
+const HALL_S = 1.3; // the narrator's hall: its time to fade by 60 dB
+const NEAR = 0.45; // how much of an effect is heard direct
+const AIR_HZ = 4500; // the top end that does not make it across the room
+const HALL_LEVEL = 0.75;
+const PRE_S = 0.012; // the hall answers sooner than for the voice (30 ms): the far wall is closer
+const ECHO_S = 0.42; // the echo, left then right, each repeat darker and quieter
+const ECHO_BACK = 0.35;
+const ECHO_LEVEL = 0.22;
 
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
+const vary = (x, by = 0.15) => x * (1 + (Math.random() * 2 - 1) * by);
+const pick = (list) => list[Math.floor(Math.random() * list.length)];
+const side = () => (Math.random() < 0.5 ? 1 : -1);
 
 export function createMusic() {
   let ctx = null;
-  let master, pad, sparkle, space, fx, noise;
+  let master, pad, sparkle, fx, bus, far, noise;
   let timer = 0;
   let quiet = 0; // the suspend after a stop's fade
   let nextChord = 0;
@@ -48,6 +64,86 @@ export function createMusic() {
     return buf;
   }
 
+  // The narrator's hall, made the way narration.py makes it: pink noise
+  // dying away by 60 dB over HALL_S, a different noise on each side.
+  function hall() {
+    const len = Math.round(ctx.sampleRate * HALL_S);
+    const buf = ctx.createBuffer(2, len, ctx.sampleRate);
+    const fall = -6.91 / (HALL_S * ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = buf.getChannelData(c);
+      let b0 = 0, b1 = 0, b2 = 0; // pink from white (Paul Kellet's filter)
+      for (let i = 0; i < len; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.99765 * b0 + w * 0.099046;
+        b1 = 0.963 * b1 + w * 0.2965164;
+        b2 = 0.57 * b2 + w * 1.0526913;
+        d[i] = (b0 + b1 + b2 + w * 0.1848) * Math.exp(fall * i);
+      }
+    }
+    return buf;
+  }
+
+  // Where the effects go in: bus is direct, echo and hall; far is echo and
+  // hall only, for sounds that should barely be heard direct.
+  function room() {
+    bus = ctx.createGain();
+    far = ctx.createGain();
+    bus.connect(far);
+
+    const air = ctx.createBiquadFilter();
+    air.type = 'lowpass';
+    air.frequency.value = AIR_HZ;
+    air.Q.value = 0.5;
+    const near = ctx.createGain();
+    near.gain.value = NEAR;
+    bus.connect(air).connect(near).connect(fx);
+
+    // The hall, fed as narration.py feeds it, through 250 Hz to 5.5 kHz.
+    const send = ctx.createGain();
+    const low = ctx.createBiquadFilter();
+    low.type = 'highpass';
+    low.frequency.value = 250;
+    const high = ctx.createBiquadFilter();
+    high.type = 'lowpass';
+    high.frequency.value = 5500;
+    const pre = ctx.createDelay(0.1);
+    pre.delayTime.value = PRE_S;
+    const verb = ctx.createConvolver();
+    verb.buffer = hall();
+    const wet = ctx.createGain();
+    wet.gain.value = HALL_LEVEL;
+    far.connect(send);
+    send.connect(low).connect(high).connect(pre).connect(verb).connect(wet).connect(fx);
+
+    // The echo: a band of the sound bounced left, then right, then left,
+    // each time quieter, and into the hall like the rest.
+    const thin = ctx.createBiquadFilter();
+    thin.type = 'highpass';
+    thin.frequency.value = 400;
+    const dark = ctx.createBiquadFilter();
+    dark.type = 'lowpass';
+    dark.frequency.value = 2200;
+    const left = ctx.createDelay(2);
+    const right = ctx.createDelay(2);
+    left.delayTime.value = ECHO_S;
+    right.delayTime.value = ECHO_S;
+    const across = ctx.createGain();
+    across.gain.value = ECHO_BACK;
+    const back = ctx.createGain();
+    back.gain.value = ECHO_BACK;
+    const sides = ctx.createChannelMerger(2);
+    const echo = ctx.createGain();
+    echo.gain.value = ECHO_LEVEL;
+    far.connect(thin).connect(dark).connect(left);
+    left.connect(across).connect(right).connect(back).connect(left);
+    left.connect(sides, 0, 0);
+    right.connect(sides, 0, 1);
+    sides.connect(echo);
+    echo.connect(fx);
+    echo.connect(send);
+  }
+
   function build() {
     ctx = new AudioContext();
     master = ctx.createGain();
@@ -60,16 +156,12 @@ export function createMusic() {
     wet.gain.value = 0.6;
     reverb.connect(wet).connect(master);
 
-    // The effects: their own level, so the music's dip leaves them alone, and
-    // a send into a shorter reverb of their own.
+    // The effects: their own level, so the music's dip leaves them alone,
+    // heard from the back of the narrator's room.
     fx = ctx.createGain();
     fx.gain.value = 0;
     fx.connect(ctx.destination);
-    space = ctx.createConvolver();
-    space.buffer = impulse(2.5);
-    const spaceWet = ctx.createGain();
-    spaceWet.gain.value = 0.5;
-    space.connect(spaceWet).connect(fx);
+    room();
     noise = ctx.createBuffer(2, ctx.sampleRate * 2, ctx.sampleRate);
     for (let c = 0; c < 2; c++) {
       const d = noise.getChannelData(c);
@@ -174,13 +266,13 @@ export function createMusic() {
   const ready = () => ctx && running;
 
   // Noise through a band that sweeps up and back down, swelling as it goes.
-  function sweep(t, seconds, { from, peak, to, gain, at = 0.55, pan = [-0.6, 0.6] }) {
+  function sweep(t, seconds, { from, peak, to, gain, at = 0.55, q = 1.4, pan = [-0.6, 0.6] }) {
     const src = ctx.createBufferSource();
     src.buffer = noise;
     src.loop = true;
     const band = ctx.createBiquadFilter();
     band.type = 'bandpass';
-    band.Q.value = 1.4;
+    band.Q.value = q;
     band.frequency.setValueAtTime(from, t);
     band.frequency.exponentialRampToValueAtTime(peak, t + seconds * at);
     band.frequency.exponentialRampToValueAtTime(to, t + seconds);
@@ -191,9 +283,7 @@ export function createMusic() {
     const panner = ctx.createStereoPanner();
     panner.pan.setValueAtTime(pan[0], t);
     panner.pan.linearRampToValueAtTime(pan[1], t + seconds);
-    src.connect(band).connect(env).connect(panner);
-    panner.connect(fx);
-    panner.connect(space);
+    src.connect(band).connect(env).connect(panner).connect(bus);
     src.start(t, Math.random() * 1.5);
     src.stop(t + seconds + 0.05);
     src.onended = () => panner.disconnect();
@@ -208,26 +298,50 @@ export function createMusic() {
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(gain, t + 0.03);
     g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
-    o.connect(g).connect(fx);
+    o.connect(g).connect(bus);
     o.start(t);
     o.stop(t + seconds + 0.05);
     o.onended = () => g.disconnect();
   }
 
-  // High bell partials, mostly in the reverb.
+  // A high bell note, heard only in the room.
+  function ping(t, note, gain, pan = 0) {
+    const o = ctx.createOscillator();
+    o.frequency.value = hz(note);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
+    const panner = ctx.createStereoPanner();
+    panner.pan.value = pan;
+    o.connect(g).connect(panner).connect(far);
+    o.start(t);
+    o.stop(t + 2.6);
+    o.onended = () => panner.disconnect();
+  }
+
   function glint(t, notes, gain) {
-    for (const note of notes) {
+    for (const note of notes) ping(t, note, gain);
+  }
+
+  // Two tones a hair apart, sliding from one pitch to another over the whole
+  // sound and loudest at `at` of the way through: the pitch of a move.
+  function glide(t, seconds, { from, to, gain, at = 0.8, type = 'sine' }) {
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(gain, t + seconds * at);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    env.connect(bus);
+    for (const cents of [-9, 9]) {
       const o = ctx.createOscillator();
-      o.frequency.value = hz(note);
-      const g = ctx.createGain();
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
-      o.connect(g);
-      g.connect(space);
+      o.type = type;
+      o.frequency.setValueAtTime(from, t);
+      o.frequency.exponentialRampToValueAtTime(to, t + seconds);
+      o.detune.value = cents;
+      o.connect(env);
       o.start(t);
-      o.stop(t + 2.6);
-      o.onended = () => g.disconnect();
+      o.stop(t + seconds + 0.05);
+      o.onended = () => env.disconnect();
     }
   }
 
@@ -242,19 +356,76 @@ export function createMusic() {
     glint(t + 1.1, [74, 81, 86], 0.04);
   }
 
-  // The camera sets off.
-  function whoosh() {
-    if (!ready()) return;
-    const flip = Math.random() < 0.5 ? 1 : -1;
-    sweep(ctx.currentTime + 0.02, 2.2, { from: 220, peak: 1800, to: 380, gain: 0.7, pan: [-0.6 * flip, 0.6 * flip] });
+  // ── A sound for each move, as long as the move (s, in seconds) ──
+
+  // Across the sky to another figure: air rushing past, left to right or back.
+  function turn(s) {
+    const flip = side();
+    sweep(ctx.currentTime + 0.02, s + vary(0.9, 0.2), {
+      from: vary(220), peak: vary(1800, 0.3), to: vary(380), gain: vary(0.6, 0.2),
+      at: vary(0.55, 0.15), q: vary(1.4, 0.3), pan: [-0.6 * flip, 0.6 * flip],
+    });
   }
 
-  // The camera lands.
+  // Into a close-up: a rush that climbs and quickens as the body fills the
+  // screen, with a tone rising under it.
+  function zoomIn(s) {
+    const t = ctx.currentTime + 0.02;
+    sweep(t, s + 0.3, {
+      from: vary(160), peak: vary(4500, 0.25), to: vary(3000, 0.25), gain: vary(0.5, 0.2),
+      at: vary(0.85, 0.05), q: vary(2, 0.3), pan: [0.3 * side(), 0],
+    });
+    const root = hz(pick([38, 41, 43, 45]));
+    glide(t, s + 0.4, { from: root, to: root * pick([2, 3, 4]), gain: vary(0.05, 0.2), at: 0.9, type: 'triangle' });
+  }
+
+  // Out of a close-up: a breath out, bright at first, falling away to one side.
+  function zoomOut(s) {
+    const t = ctx.currentTime + 0.02;
+    sweep(t, s + 0.6, {
+      from: vary(3000, 0.25), peak: vary(1800, 0.25), to: vary(140), gain: vary(0.45, 0.2),
+      at: vary(0.2, 0.3), q: vary(1, 0.3), pan: [0, 0.5 * side()],
+    });
+    const root = hz(pick([62, 64, 67, 69]));
+    glide(t, s + 0.5, { from: root, to: root / pick([2, 3]), gain: vary(0.035, 0.2), at: 0.25 });
+  }
+
+  // Out of the sky into 3D: a deep swell that opens up, and stars coming out
+  // here and there as the depth appears.
+  function toSpace(s) {
+    const t = ctx.currentTime + 0.02;
+    sweep(t, s + 1, {
+      from: vary(120), peak: vary(2400, 0.25), to: vary(1400, 0.25), gain: vary(0.4, 0.2),
+      at: vary(0.7, 0.1), q: vary(0.7, 0.3), pan: [-0.3 * side(), 0],
+    });
+    const sub = vary(40, 0.1);
+    glide(t, s + 1.2, { from: sub, to: sub * 2, gain: vary(0.12, 0.2), at: 0.7 });
+    const count = 3 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < count; i++) ping(t + s * (0.3 + 0.7 * Math.random()), pick(STARS), vary(0.025, 0.3), Math.random() * 1.6 - 0.8);
+  }
+
+  // Back from 3D to the sky: the swell in reverse, settling down and in.
+  function toSky(s) {
+    const t = ctx.currentTime + 0.02;
+    sweep(t, s + 0.6, {
+      from: vary(2200, 0.25), peak: vary(1600, 0.25), to: vary(160), gain: vary(0.4, 0.2),
+      at: vary(0.3, 0.2), q: vary(0.8, 0.3), pan: [0.3 * side(), 0],
+    });
+    const sub = vary(80, 0.1);
+    glide(t, s + 0.8, { from: sub, to: sub / 2, gain: vary(0.1, 0.2), at: 0.4 });
+  }
+
+  const MOVES = { turn, in: zoomIn, out: zoomOut, space: toSpace, sky: toSky };
+  function move(kind, ms) {
+    if (ready() && MOVES[kind]) MOVES[kind](ms / 1000);
+  }
+
+  // The camera lands: a thump and two bell notes, never quite the same twice.
   function arrive() {
     if (!ready()) return;
     const t = ctx.currentTime + 0.02;
-    thump(t, { from: 95, to: 45, seconds: 1.4, gain: 0.15 });
-    glint(t, [86, 93], 0.03);
+    thump(t, { from: vary(95, 0.12), to: vary(45, 0.12), seconds: vary(1.4, 0.15), gain: vary(0.15, 0.15) });
+    glint(t, pick([[86, 93], [84, 91], [81, 88], [86, 91], [89, 96]]), vary(0.03, 0.2));
   }
 
   // Call inside the click that starts the show, so the browser allows sound.
@@ -281,7 +452,7 @@ export function createMusic() {
     quiet = setTimeout(() => ctx.suspend(), 2000);
   }
 
-  // Pause and a hidden tab hold the music where it is.
+  // Pause holds the music where it is.
   function hold(on) {
     if (!ctx || !running || on === held) return;
     held = on;
@@ -300,5 +471,5 @@ export function createMusic() {
     level(0.5);
   }
 
-  return { start, stop, hold, duck, setOn, opening, whoosh, arrive };
+  return { start, stop, hold, duck, setOn, opening, move, arrive };
 }

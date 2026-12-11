@@ -12,8 +12,8 @@ import { BODIES, MOONS, axes, daysFromJ2000, speedUp, systemAt } from './bodies.
 const FOV = 30;
 const DRIFT_TURN = 0.2; // YOLO mode's slow circle round the body, about a degree a second
 const DRIFT_IN = 0.006; // and its slow push in: the share of the distance closed each second
-const IN_MS = 2600;
-const OUT_MS = 1600;
+export const IN_MS = 2600;
+export const OUT_MS = 1600;
 const MOON_MIN_PX = 4; // small moons are drawn at least this wide, so they show
 const RAD = Math.PI / 180;
 const easeInOut = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);

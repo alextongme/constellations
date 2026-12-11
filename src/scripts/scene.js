@@ -22,7 +22,6 @@ const TRAIL_DAYS = 90; // each planet's trail: where it was over this many days
 const TRAIL_STEPS = 60;
 const MOON_MIN_PX = 10; // the Moon's true width is about 7px fully zoomed out
 const SUN_MIN_PX = 12;
-const GLOW = true; // the bloom around bright things (bloom.js)
 
 function skyFov(distance) {
   const t = Math.log(distance / SKY_DIST.min) / Math.log(SKY_DIST.max / SKY_DIST.min);
@@ -432,7 +431,10 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   glowCopy(moon, new THREE.Mesh(moon.geometry, new THREE.ShaderMaterial({
     vertexShader: moonVertex, fragmentShader: moonBlockFragment, transparent: true, depthTest: false, depthWrite: false,
   })), 2);
-  const bloom = GLOW ? createBloom(renderer) : null;
+  // The bloom around bright things (bloom.js), on computers only: on a phone
+  // it added more than a quarter to each frame, and doubled the Sun's close-up.
+  const glow = window.matchMedia('(pointer: fine)').matches && Math.min(window.innerWidth, window.innerHeight) >= 500;
+  const bloom = glow ? createBloom(renderer) : null;
 
   const bodyLabel = (name) => {
     const el = document.createElement('span');

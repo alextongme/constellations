@@ -136,6 +136,32 @@ button, select {
   padding: 20px 32px;
 }
 
+.hud__lead {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* Back to alextong.me, outlined like the buttons across the bar */
+.hud__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--dim);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--panel);
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.hud__back-arrow { transition: transform 0.2s; }
+
 .hud__title {
   font-family: var(--font-display);
   font-weight: 500;
@@ -520,6 +546,7 @@ kbd {
 .rhino-link:focus-visible path { fill: var(--starlight); }
 
 /* ── Hovers: only with a mouse, mirrored on keyboard focus ── */
+.hud__back:focus-visible { color: var(--starlight); border-color: var(--starlight); }
 .hud__btn:focus-visible,
 .brief__find select:focus-visible,
 .hud__credit a:focus-visible { border-color: var(--starlight); }
@@ -542,6 +569,8 @@ kbd {
   .about summary:hover .about__sign { color: var(--starlight); }
   .rhino-link:hover path { fill: var(--starlight); }
   .yolo-btn:hover { color: var(--void); background: var(--amber); }
+  .hud__back:hover { color: var(--starlight); border-color: var(--starlight); }
+  .hud__back:hover .hud__back-arrow { transform: translateX(-3px); }
   .tour__btn:not(:disabled):hover { color: var(--starlight); border-color: var(--starlight); }
 }
 
@@ -816,6 +845,7 @@ kbd {
 /* Reduced motion: the switch bar and the "Is this real?" body jump instead */
 @media (prefers-reduced-motion: reduce) {
   .mode::after,
+  .hud__back-arrow,
   .about__sign::before,
   .about__sign::after,
   .about::details-content { transition: none; }
@@ -836,7 +866,7 @@ kbd {
   .for-touch { display: inline-block; }
 
   .brief__close { width: 40px; height: 40px; top: 4px; right: 4px; }
-  .hud__btn, .mode__btn, .time__btn, .time__rate, .yolo-btn, .tour__btn { min-height: 40px; }
+  .hud__btn, .hud__back, .mode__btn, .time__btn, .time__rate, .yolo-btn, .tour__btn { min-height: 40px; }
   .tour__key { display: none; }
 
   .hud__social {
@@ -859,7 +889,18 @@ kbd {
 /* ── Phones: the panel becomes a sheet at the bottom, above the footer ── */
 @media (max-width: 640px) {
   .hud__bar { padding: 12px 16px; }
-  .hud__title { font-size: 13px; letter-spacing: 0.18em; }
+  .hud__title { font-size: 11px; letter-spacing: 0.14em; }
+  /* Back is the arrow alone here; its name stays "Back" for screen readers */
+  .hud__lead { gap: 12px; }
+  .hud__back { padding: 8px 12px; }
+  .hud__back-word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 
   .hud__main {
     padding: 0 12px;
@@ -899,6 +940,19 @@ kbd {
   .tour__text { font-size: 13px; line-height: 1.55; }
   .tour__stat { margin-top: 12px; padding-top: 10px; }
   .tour__stat-num { font-size: 26px; }
+}
+
+/* ── Narrow phones: Back and the two buttons fill the bar, so the wordmark
+   steps out of sight (it stays the page's heading for screen readers) ── */
+@media (max-width: 380px) {
+  .hud__title {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 
 /* ── Short screens (phone landscape): compact bars and panel ── */

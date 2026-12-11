@@ -2,6 +2,9 @@
 // download. Slow chords through a low-pass filter and a long reverb, a low
 // drone, and now and then a high note, like a star coming out. It dips while
 // the narrator talks, follows the Sound button, and stops when the show does.
+// The show's sound effects come from here too, so they pause and mute with
+// it: a rise and a boom under the title card, a whoosh as the camera sets
+// off, and a low thump with a glint as it lands. They never dip.
 //
 // Notes are scheduled a little ahead against the audio clock, so a suspended
 // context (Pause, or a hidden tab) holds the music instead of piling it up.
@@ -18,12 +21,13 @@ const FADE_S = 6;
 const LEVEL = 0.5;
 const DUCKED = 0.22; // while the narrator talks: about 10 dB under the voice
 const AHEAD_S = 2;
+const FX_LEVEL = 0.6;
 
 const hz = (m) => 440 * 2 ** ((m - 69) / 12);
 
 export function createMusic() {
   let ctx = null;
-  let master, pad, sparkle;
+  let master, pad, sparkle, space, fx, noise;
   let timer = 0;
   let quiet = 0; // the suspend after a stop's fade
   let nextChord = 0;
@@ -55,6 +59,22 @@ export function createMusic() {
     const wet = ctx.createGain();
     wet.gain.value = 0.6;
     reverb.connect(wet).connect(master);
+
+    // The effects: their own level, so the music's dip leaves them alone, and
+    // a send into a shorter reverb of their own.
+    fx = ctx.createGain();
+    fx.gain.value = 0;
+    fx.connect(ctx.destination);
+    space = ctx.createConvolver();
+    space.buffer = impulse(2.5);
+    const spaceWet = ctx.createGain();
+    spaceWet.gain.value = 0.5;
+    space.connect(spaceWet).connect(fx);
+    noise = ctx.createBuffer(2, ctx.sampleRate * 2, ctx.sampleRate);
+    for (let c = 0; c < 2; c++) {
+      const d = noise.getChannelData(c);
+      for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    }
 
     // The pad: chords and drone, darkened by a filter that drifts open and shut.
     pad = ctx.createBiquadFilter();
@@ -142,11 +162,99 @@ export function createMusic() {
 
   function level(seconds) {
     if (!ctx) return;
-    const target = on && running ? (ducked ? DUCKED : LEVEL) : 0;
     const now = ctx.currentTime;
-    master.gain.cancelScheduledValues(now);
-    master.gain.setValueAtTime(master.gain.value, now);
-    master.gain.setTargetAtTime(target, now, seconds / 3);
+    for (const [node, target] of [[master, ducked ? DUCKED : LEVEL], [fx, FX_LEVEL]]) {
+      node.gain.cancelScheduledValues(now);
+      node.gain.setValueAtTime(node.gain.value, now);
+      node.gain.setTargetAtTime(on && running ? target : 0, now, seconds / 3);
+    }
+  }
+
+  // ── Sound effects ──
+  const ready = () => ctx && running;
+
+  // Noise through a band that sweeps up and back down, swelling as it goes.
+  function sweep(t, seconds, { from, peak, to, gain, at = 0.55, pan = [-0.6, 0.6] }) {
+    const src = ctx.createBufferSource();
+    src.buffer = noise;
+    src.loop = true;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 1.4;
+    band.frequency.setValueAtTime(from, t);
+    band.frequency.exponentialRampToValueAtTime(peak, t + seconds * at);
+    band.frequency.exponentialRampToValueAtTime(to, t + seconds);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(gain, t + seconds * at);
+    env.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    const panner = ctx.createStereoPanner();
+    panner.pan.setValueAtTime(pan[0], t);
+    panner.pan.linearRampToValueAtTime(pan[1], t + seconds);
+    src.connect(band).connect(env).connect(panner);
+    panner.connect(fx);
+    panner.connect(space);
+    src.start(t, Math.random() * 1.5);
+    src.stop(t + seconds + 0.05);
+    src.onended = () => panner.disconnect();
+  }
+
+  // A sine that falls in pitch and dies away: the thump under an arrival.
+  function thump(t, { from, to, seconds, gain }) {
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(from, t);
+    o.frequency.exponentialRampToValueAtTime(to, t + seconds * 0.6);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + seconds);
+    o.connect(g).connect(fx);
+    o.start(t);
+    o.stop(t + seconds + 0.05);
+    o.onended = () => g.disconnect();
+  }
+
+  // High bell partials, mostly in the reverb.
+  function glint(t, notes, gain) {
+    for (const note of notes) {
+      const o = ctx.createOscillator();
+      o.frequency.value = hz(note);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.5);
+      o.connect(g);
+      g.connect(space);
+      o.start(t);
+      o.stop(t + 2.6);
+      o.onended = () => g.disconnect();
+    }
+  }
+
+  // Under the title card: a rise that lands as YOLO MODE comes into focus
+  // (about 1.1 s in), then a boom.
+  function opening() {
+    if (!ready()) return;
+    const t = ctx.currentTime + 0.02;
+    sweep(t, 1.25, { from: 150, peak: 3500, to: 3000, gain: 0.6, at: 0.9, pan: [0, 0] });
+    thump(t + 1.1, { from: 70, to: 32, seconds: 3, gain: 0.25 });
+    sweep(t + 1.1, 2.5, { from: 2500, peak: 2500, to: 120, gain: 0.3, at: 0.02, pan: [0, 0] });
+    glint(t + 1.1, [74, 81, 86], 0.04);
+  }
+
+  // The camera sets off.
+  function whoosh() {
+    if (!ready()) return;
+    const flip = Math.random() < 0.5 ? 1 : -1;
+    sweep(ctx.currentTime + 0.02, 2.2, { from: 220, peak: 1800, to: 380, gain: 0.7, pan: [-0.6 * flip, 0.6 * flip] });
+  }
+
+  // The camera lands.
+  function arrive() {
+    if (!ready()) return;
+    const t = ctx.currentTime + 0.02;
+    thump(t, { from: 95, to: 45, seconds: 1.4, gain: 0.15 });
+    glint(t, [86, 93], 0.03);
   }
 
   // Call inside the click that starts the show, so the browser allows sound.
@@ -192,5 +300,5 @@ export function createMusic() {
     level(0.5);
   }
 
-  return { start, stop, hold, duck, setOn };
+  return { start, stop, hold, duck, setOn, opening, whoosh, arrive };
 }

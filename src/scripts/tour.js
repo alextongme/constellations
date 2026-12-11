@@ -242,12 +242,14 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     }
     if (phase === 'waiting' && view.settled) {
       stage(TOUR_STOPS[index]);
+      music.whoosh();
       phase = 'travel';
       return;
     }
     if (phase === 'travel' && view.settled) {
       phase = 'here';
       elapsed = 0;
+      music.arrive();
       view.drift(!paused);
       next(); // the fact, if the title is done
       return;
@@ -298,6 +300,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     narrate(introLines());
     next(); // inside the click, so the browser lets it play
     music.start(); // likewise
+    music.opening();
     last = performance.now();
     raf = requestAnimationFrame(tick);
     $('tour-pause').focus({ preventScroll: true });

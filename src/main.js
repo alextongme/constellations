@@ -4,6 +4,7 @@ import { createScene } from './scripts/scene.js';
 import { constellationFacts, stripPosition } from './scripts/sky.js';
 import { DWARF_PLANETS, PLANETS } from './scripts/planets.js';
 import { SPIN_SECONDS, bodyFacts } from './scripts/bodies.js';
+import { createTour } from './scripts/tour.js';
 
 const $ = (id) => document.getElementById(id);
 const number = (n) => Math.round(n).toLocaleString('en-US');
@@ -125,7 +126,9 @@ $('body-back').addEventListener('click', () => {
   $('pick').focus();
 });
 window.addEventListener('keydown', (e) => {
-  if (e.key === 'Escape' && view.mode === 'close') view.leaveClose();
+  if (e.key !== 'Escape') return;
+  if (tour.active) tour.stop();
+  else if (view.mode === 'close') view.leaveClose();
 });
 
 function syncMode(mode = view.mode) {
@@ -189,16 +192,27 @@ for (const type of ['gesturestart', 'gesturechange']) {
   document.addEventListener(type, (e) => e.preventDefault());
 }
 
+// YOLO mode, the guided flight. The panel stays in step while it plays, so
+// whatever stop the show ends on, the panel is already showing it.
+const tour = createTour({ view, sky, show, syncMode, onToggle: updateInset });
+
 // Keep the view centred in the sky the panel leaves open: beside it on wide
-// screens, above it where it is a sheet along the bottom.
+// screens, above it where it is a sheet along the bottom. In YOLO mode the
+// panel is hidden; on phones the view sits above the show's card instead.
 function updateInset() {
   const panel = $('brief');
+  if (document.body.classList.contains('is-touring')) {
+    const card = $('tour-card').getBoundingClientRect();
+    return view.setInset(0, window.innerWidth <= 640 ? Math.max(0, window.innerHeight - card.top) : 0);
+  }
   if (panel.hidden) return view.setInset(0, 0);
   const r = panel.getBoundingClientRect();
   const sheet = r.width > window.innerWidth * 0.6;
   view.setInset(sheet ? 0 : r.right, sheet ? window.innerHeight - r.top : 0);
 }
-new ResizeObserver(updateInset).observe($('brief'));
+const insetWatch = new ResizeObserver(updateInset);
+insetWatch.observe($('brief'));
+insetWatch.observe($('tour-card'));
 window.addEventListener('resize', updateInset);
 
 // Rhino home link: a mouse moving onto it starts the graze <animate> in its path.

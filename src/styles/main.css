@@ -91,6 +91,43 @@ button, select {
 
 .hud a, .hud button, .hud select, .brief { pointer-events: auto; }
 
+/* The HUD steps aside while YOLO mode plays */
+/* Visible again at once on the way back, so focus can return to it; hidden
+   only once it has faded out on the way in. */
+.hud { transition: opacity 0.5s, visibility 0s; }
+.is-touring .hud { opacity: 0; visibility: hidden; transition: opacity 0.5s, visibility 0s 0.5s; }
+
+.hud__actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+/* YOLO mode's button: the one way in to the show */
+.yolo-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--amber);
+  border: 1px solid rgba(255, 181, 71, 0.55);
+  border-radius: 3px;
+  background: var(--panel);
+  transition: color 0.2s, background 0.2s;
+}
+
+.yolo-btn__icon {
+  width: 0;
+  height: 0;
+  border-left: 7px solid currentColor;
+  border-top: 4.5px solid transparent;
+  border-bottom: 4.5px solid transparent;
+}
+
 .hud__bar {
   display: flex;
   justify-content: space-between;
@@ -504,6 +541,264 @@ kbd {
   .hud__social:hover,
   .about summary:hover .about__sign { color: var(--starlight); }
   .rhino-link:hover path { fill: var(--starlight); }
+  .yolo-btn:hover { color: var(--void); background: var(--amber); }
+  .tour__btn:not(:disabled):hover { color: var(--starlight); border-color: var(--starlight); }
+}
+
+/* ── YOLO mode: letterbox bars, a title card, then one story card per stop.
+   It covers the scene, so a stray drag can't knock the camera off course. ── */
+.tour {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.tour[hidden] { display: none; }
+
+/* A dark corner behind the card, so the words read over bright stars */
+.tour::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse 70% 65% at 0% 100%, rgba(5, 6, 10, 0.92), rgba(5, 6, 10, 0.55) 45%, transparent 75%);
+  pointer-events: none;
+  transition: opacity 0.6s;
+}
+
+.tour.is-splash::before { opacity: 0; }
+
+.tour__bar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  height: 64px;
+  padding: 0 32px;
+  background: var(--void);
+  animation: tour-bar-top 0.8s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.tour__bar--top { border-bottom: 1px solid var(--line); }
+.tour__bar--bottom { border-top: 1px solid var(--line); animation-name: tour-bar-bottom; }
+
+@keyframes tour-bar-top { from { transform: translateY(-100%); } }
+@keyframes tour-bar-bottom { from { transform: translateY(100%); } }
+
+.tour__badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.tour__rec {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--amber);
+  animation: tour-rec 1.6s ease-in-out infinite;
+}
+
+.is-paused .tour__rec { animation: none; opacity: 0.35; }
+
+@keyframes tour-rec { 50% { opacity: 0.25; } }
+
+.tour__count {
+  color: var(--faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.tour__btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 14px;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--dim);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.tour__btn[aria-pressed='true'] { color: var(--amber); }
+.tour__btn:disabled { opacity: 0.35; cursor: default; }
+.tour__btn:focus-visible { color: var(--starlight); border-color: var(--starlight); }
+
+.tour__key {
+  margin-left: 10px;
+  padding: 1px 5px;
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  text-transform: lowercase;
+  color: var(--faint);
+  border: 1px solid var(--line);
+  border-radius: 2px;
+}
+
+.tour__controls { display: flex; gap: 8px; }
+
+/* One segment per stop: done ones dim, the current one fills in amber */
+.tour__progress {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  max-width: 560px;
+}
+
+.tour__seg {
+  position: relative;
+  flex: 1;
+  height: 3px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.tour__seg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--amber);
+  transform-origin: left;
+  transform: scaleX(var(--fill, 0));
+}
+
+.tour__seg.is-done::after { transform: scaleX(1); background: var(--dim); }
+
+/* The title card */
+.tour__splash {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  padding: 24px;
+  text-align: center;
+  background: radial-gradient(closest-side, rgba(5, 6, 10, 0.8), transparent);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.6s, visibility 0.6s;
+}
+
+.is-splash .tour__splash { opacity: 1; visibility: visible; }
+
+.tour__splash-kicker {
+  font-size: 12px;
+  letter-spacing: 0.32em;
+  text-transform: uppercase;
+  color: var(--amber);
+  animation: tour-fade 0.8s 0.2s both;
+}
+
+.tour__splash-title {
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(56px, 11vw, 140px);
+  line-height: 0.9;
+  text-transform: uppercase;
+  animation: tour-splash 3.2s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.tour__splash-sub {
+  max-width: 36ch;
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--dim);
+  animation: tour-fade 0.8s 0.9s both;
+}
+
+@keyframes tour-splash {
+  0% { opacity: 0; letter-spacing: 0.4em; filter: blur(14px); }
+  35% { opacity: 1; letter-spacing: 0.02em; filter: blur(0); }
+  100% { letter-spacing: 0.06em; }
+}
+
+@keyframes tour-fade { from { opacity: 0; transform: translateY(8px); } }
+
+/* The story card: kicker and title as the camera sets off, the fact and
+   the big number once it lands */
+.tour__card {
+  position: absolute;
+  left: 32px;
+  bottom: 92px;
+  z-index: 2;
+  width: min(440px, calc(100% - 64px));
+  transition: opacity 0.5s;
+}
+
+.is-splash .tour__card { opacity: 0; }
+
+.tour__kicker {
+  margin-bottom: 10px;
+  font-size: 11px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.tour__title {
+  margin-bottom: 16px;
+  font-family: var(--font-display);
+  font-weight: 500;
+  font-size: clamp(30px, 4vw, 46px);
+  line-height: 1.05;
+  text-wrap: balance;
+}
+
+.tour__more > * {
+  opacity: 0;
+  transform: translateY(10px);
+  transition: opacity 0.5s, transform 0.6s cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+
+.is-here .tour__more > * { opacity: 1; transform: none; }
+.is-here .tour__more > :nth-child(2) { transition-delay: 0.25s; }
+
+.tour__text {
+  max-width: 46ch;
+  font-size: 14px;
+  line-height: 1.65;
+  text-wrap: pretty;
+}
+
+.tour__stat {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.tour__stat[hidden] { display: none; }
+
+.tour__stat-num {
+  font-family: var(--font-display);
+  font-size: 34px;
+  line-height: 1;
+  white-space: nowrap;
+  color: var(--amber);
+}
+
+.tour__stat-label {
+  font-size: 11px;
+  line-height: 1.4;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--dim);
 }
 
 /* Reduced motion: the switch bar and the "Is this real?" body jump instead */
@@ -512,6 +807,14 @@ kbd {
   .about__sign::before,
   .about__sign::after,
   .about::details-content { transition: none; }
+  .hud,
+  .tour::before,
+  .tour__bar,
+  .tour__rec,
+  .tour__splash,
+  .tour__splash > *,
+  .tour__card,
+  .tour__more > * { animation: none; transition: none; }
 }
 
 /* ── Touch screens: touch wording, 40px tap targets ── */
@@ -520,7 +823,8 @@ kbd {
   .for-touch { display: inline-block; }
 
   .brief__close { width: 40px; height: 40px; top: 4px; right: 4px; }
-  .hud__btn, .mode__btn, .time__btn, .time__rate { min-height: 40px; }
+  .hud__btn, .mode__btn, .time__btn, .time__rate, .yolo-btn, .tour__btn { min-height: 40px; }
+  .tour__key { display: none; }
 
   .hud__social {
     align-items: center;
@@ -566,6 +870,22 @@ kbd {
   .time { order: -1; flex: 1 1 100%; }
   .time__date { flex: 1; }
   .hud__social-links { margin-left: auto; }
+
+  .hud__actions { gap: 6px; }
+  .yolo-btn { padding: 8px 10px; }
+  .yolo-btn__more { display: none; }
+  .mode__btn { min-width: 0; padding: 8px 10px; }
+
+  .tour::before { background: linear-gradient(to top, rgba(5, 6, 10, 0.95), rgba(5, 6, 10, 0.7) 30%, transparent 55%); }
+  .tour__bar { height: 52px; padding: 0 16px; }
+  .tour__bar--bottom { justify-content: center; }
+  .tour__progress { position: absolute; top: -1px; left: 0; right: 0; gap: 2px; max-width: none; }
+  .tour__seg { border-radius: 0; }
+  .tour__card { left: 16px; bottom: 68px; width: calc(100% - 32px); }
+  .tour__title { font-size: 28px; margin-bottom: 10px; }
+  .tour__text { font-size: 13px; line-height: 1.55; }
+  .tour__stat { margin-top: 12px; padding-top: 10px; }
+  .tour__stat-num { font-size: 26px; }
 }
 
 /* ── Short screens (phone landscape): compact bars and panel ── */
@@ -577,4 +897,11 @@ kbd {
   .brief__title { font-size: 18px; margin-bottom: 8px; padding-right: 36px; }
   .brief__row { padding: 5px 0; }
   .brief__label { display: none; }
+
+  .tour__bar { height: 44px; }
+  .tour__card { bottom: 56px; width: min(520px, calc(100% - 48px)); }
+  .tour__title { font-size: 24px; margin-bottom: 8px; }
+  .tour__text { font-size: 12px; line-height: 1.5; }
+  .tour__stat { margin-top: 8px; padding-top: 8px; }
+  .tour__stat-num { font-size: 22px; }
 }

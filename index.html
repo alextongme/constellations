@@ -21,9 +21,12 @@
     <div class="hud">
       <header class="hud__bar">
         <h1 class="hud__title">constellations</h1>
-        <div class="mode" role="group" aria-label="View">
-          <button class="mode__btn" id="mode-sky" type="button" aria-pressed="true">Sky</button>
-          <button class="mode__btn" id="mode-3d" type="button" aria-pressed="false">3D</button>
+        <div class="hud__actions">
+          <button class="yolo-btn" id="tour-start" type="button" aria-controls="tour"><span class="yolo-btn__icon" aria-hidden="true"></span>YOLO<span class="yolo-btn__more"> mode</span></button>
+          <div class="mode" role="group" aria-label="View">
+            <button class="mode__btn" id="mode-sky" type="button" aria-pressed="true">Sky</button>
+            <button class="mode__btn" id="mode-3d" type="button" aria-pressed="false">3D</button>
+          </div>
         </div>
       </header>
 
@@ -132,6 +135,38 @@
           </a>
         </div>
       </footer>
+    </div>
+
+    <!-- YOLO mode: a guided flight through the sky. The HUD hides while it plays. -->
+    <div class="tour" id="tour" role="region" aria-label="YOLO mode, a guided flight" hidden>
+      <div class="tour__bar tour__bar--top">
+        <p class="tour__badge"><span class="tour__rec" aria-hidden="true"></span>YOLO mode<span class="tour__count" id="tour-count"></span></p>
+        <button class="tour__btn" id="tour-exit" type="button">Exit<span class="tour__key" aria-hidden="true">esc</span></button>
+      </div>
+
+      <div class="tour__splash" id="tour-splash" aria-hidden="true">
+        <p class="tour__splash-kicker">Buckle up</p>
+        <p class="tour__splash-title">YOLO mode</p>
+        <p class="tour__splash-sub" id="tour-splash-sub"></p>
+      </div>
+
+      <article class="tour__card" id="tour-card" aria-live="polite">
+        <p class="tour__kicker" id="tour-kicker"></p>
+        <h2 class="tour__title" id="tour-title"></h2>
+        <div class="tour__more">
+          <p class="tour__text" id="tour-text"></p>
+          <p class="tour__stat" id="tour-stat-row"><span class="tour__stat-num" id="tour-stat"></span><span class="tour__stat-label" id="tour-stat-label"></span></p>
+        </div>
+      </article>
+
+      <div class="tour__bar tour__bar--bottom">
+        <div class="tour__progress" id="tour-progress" aria-hidden="true"></div>
+        <div class="tour__controls" role="group" aria-label="Show controls">
+          <button class="tour__btn" id="tour-back" type="button" aria-label="Previous stop">&lsaquo; Back</button>
+          <button class="tour__btn" id="tour-pause" type="button" aria-pressed="false">Pause</button>
+          <button class="tour__btn" id="tour-next" type="button" aria-label="Next stop">Next &rsaquo;</button>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="/src/main.js"></script>

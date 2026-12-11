@@ -11,8 +11,12 @@
 // The narrator reads each card as the camera lands, and the card waits for
 // them to finish. A clip that is missing or will not load leaves the card on
 // its reading-time clock, so the show runs the same with or without sound.
+// Music (tour-music.js) plays underneath and dips while the narrator talks.
+// While a card is up the camera drifts, a slow turn and push in, so the
+// picture never sits still.
 import { constellationFacts } from './sky.js';
 import { TOUR_STOPS, VOICE_FILES, cardFor, dwellMs } from './tour-stops.js';
+import { createMusic } from './tour-music.js';
 
 const SPLASH_MS = 3200;
 const VOICE_GAP_MS = 900; // a beat of quiet after the narrator finishes
@@ -58,6 +62,9 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   voice.addEventListener('loadedmetadata', () => { voiceMs = Number.isFinite(voice.duration) ? voice.duration * 1000 : 0; });
   voice.addEventListener('ended', release);
   voice.addEventListener('error', release);
+  const music = createMusic();
+  voice.addEventListener('playing', () => music.duck(true));
+  for (const type of ['pause', 'ended', 'error']) voice.addEventListener(type, () => music.duck(false));
 
   // Load clip n while the camera is still flying, so it is ready on landing.
   function cue(n) {
@@ -128,6 +135,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     }
     index = Math.max(0, i);
     phase = 'waiting';
+    view.drift(false);
     root.classList.remove('is-splash'); // Next skips the title card
     elapsed = 0;
     root.classList.remove('is-here');
@@ -163,6 +171,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
       phase = 'here';
       elapsed = 0;
       root.classList.add('is-here');
+      view.drift(!paused);
       if (cued !== index + 1) cue(index + 1);
       speak();
       return;
@@ -180,6 +189,8 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     root.classList.toggle('is-paused', on);
     $('tour-pause').textContent = on ? 'Play' : 'Pause';
     $('tour-pause').setAttribute('aria-pressed', String(on));
+    music.hold(on);
+    view.drift(!on && phase === 'here');
     if (!speaking) return;
     if (on) voice.pause();
     else voice.play().catch(release);
@@ -188,6 +199,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   function setSound(on) {
     soundOn = on;
     voice.muted = !on;
+    music.setOn(on);
     $('tour-sound').setAttribute('aria-pressed', String(on));
     try { localStorage.setItem(SOUND_KEY, on ? 'on' : 'off'); } catch {}
   }
@@ -206,6 +218,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     fill(0);
     cue(0);
     speak(); // inside the click, so the browser lets it play
+    music.start(); // likewise
     staged = false;
     phase = 'splash';
     elapsed = 0;
@@ -222,6 +235,8 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
     cancelAnimationFrame(raf);
     voice.pause();
     release();
+    music.stop();
+    view.drift(false);
     root.hidden = true;
     root.classList.remove('is-splash', 'is-here', 'is-paused');
     document.body.classList.remove('is-touring');
@@ -236,9 +251,11 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   $('tour-back').addEventListener('click', () => go(index - 1));
   $('tour-sound').addEventListener('click', () => setSound(!soundOn));
   setSound(soundOn);
-  // A hidden tab stops the frames, so the narrator stops with them.
+  // A hidden tab stops the frames, so the narrator and music stop with them.
   document.addEventListener('visibilitychange', () => {
-    if (!active || !speaking) return;
+    if (!active) return;
+    music.hold(document.hidden || paused);
+    if (!speaking) return;
     if (document.hidden) voice.pause();
     else if (!paused) voice.play().catch(release);
   });

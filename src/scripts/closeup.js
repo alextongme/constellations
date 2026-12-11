@@ -10,6 +10,8 @@ import { BODIES, MOONS, axes, daysFromJ2000, speedUp, systemAt } from './bodies.
 // goes round it. The sky behind is the real one: the stars are so far away
 // that they sit in the same places seen from any planet.
 const FOV = 30;
+const DRIFT_TURN = 0.2; // YOLO mode's slow circle round the body, about a degree a second
+const DRIFT_IN = 0.006; // and its slow push in: the share of the distance closed each second
 const IN_MS = 2600;
 const OUT_MS = 1600;
 const MOON_MIN_PX = 4; // small moons are drawn at least this wide, so they show
@@ -501,6 +503,9 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   controls.dampingFactor = 0.08;
   controls.rotateSpeed = 0.5;
   controls.zoomSpeed = 1.2;
+  controls.autoRotateSpeed = DRIFT_TURN;
+  let drifting = false;
+  let lastUpdate = 0;
 
   const sunW = new THREE.Vector3(1, 0, 0);
   const sunLocal = new THREE.Vector3();
@@ -772,8 +777,16 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
 
   function update(now, size, inset) {
     if (!body) return;
+    const dt = lastUpdate ? Math.min(0.1, (now - lastUpdate) / 1000) : 0;
+    lastUpdate = now;
     if (move) stepFlight(now);
-    else if (phase === 'on') controls.update();
+    else if (phase === 'on') {
+      if (drifting) {
+        const dist = Math.max(controls.minDistance, camera.position.length() * Math.exp(-DRIFT_IN * dt));
+        camera.position.setLength(dist);
+      }
+      controls.update(dt);
+    }
     if (!body) return; // the flight out just ended
 
     const ms = nowMs();
@@ -828,6 +841,10 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     leave,
     update,
     fade,
+    drift(on) {
+      drifting = on;
+      controls.autoRotate = on;
+    },
     get name() { return body ? body.name : null; },
     get active() { return phase !== 'off'; },
     get phase() { return phase; },

@@ -16,6 +16,11 @@ const SKY_DIST = { min: 0.2, max: 8, start: 2 };
 const SPACE_DIST = { min: 40, max: 9000, start: 2600 };
 const SPACE_FOV = 60;
 const MODE_MS = 2600;
+// YOLO mode's drift while a card is up: a slow turn (OrbitControls'
+// autoRotateSpeed, about half a degree a second) and a slow push in (the share
+// of the distance closed each second).
+const DRIFT_TURN = 0.08;
+const DRIFT_IN = 0.008;
 const TURN_MS = 1200;
 const DAY_MS = 86400000;
 const TRAIL_DAYS = 90; // each planet's trail: where it was over this many days
@@ -602,6 +607,14 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   controls.dampingFactor = 0.08;
   let mode = 'sky'; // or '3d', or 'close' while a body is up close
   const close = createCloseup(renderer, labelLayer, reduceMotion);
+  let drifting = false;
+  controls.autoRotateSpeed = DRIFT_TURN;
+
+  function drift(on) {
+    drifting = on && !reduceMotion.matches;
+    controls.autoRotate = drifting;
+    close.drift(drifting);
+  }
 
   function applyLimits() {
     const limits = mode === 'sky' ? SKY_DIST : SPACE_DIST;
@@ -957,7 +970,12 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
       stepTween(now);
     } else if (mode !== 'close') {
       controls.rotateSpeed = mode === 'sky' ? -0.4 * (camera.fov / 70) : 0.5;
-      controls.update();
+      if (drifting) {
+        const offset = camera.position.clone().sub(controls.target);
+        const dist = Math.max(controls.minDistance, offset.length() * Math.exp(-DRIFT_IN * dt));
+        camera.position.copy(controls.target).addScaledVector(offset.normalize(), dist);
+      }
+      controls.update(dt);
       if (mode === 'sky') camera.fov = skyFov(camera.position.distanceTo(controls.target));
     }
     applyInset();
@@ -1051,6 +1069,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     goTo,
     leaveClose,
     setMode,
+    drift,
     setInset,
     home,
     get mode() { return mode; },

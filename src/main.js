@@ -4,6 +4,7 @@ import { createScene } from './scripts/scene.js';
 import { constellationFacts, stripPosition } from './scripts/sky.js';
 import { DWARF_PLANETS, PLANETS } from './scripts/planets.js';
 import { SPIN_SECONDS, bodyFacts } from './scripts/bodies.js';
+import { STATION, stationFacts } from './scripts/station-data.js';
 import { createTour } from './scripts/tour.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,6 +26,7 @@ const order = sky.constellations.map((c, i) => [c.name, i]).sort(([a], [b]) => a
 $('pick').append(
   group('Sun, Moon and planets', ['Sun', 'Moon', ...PLANETS].map((name) => new Option(name, `body:${name}`))),
   group('Dwarf planets', DWARF_PLANETS.map((name) => new Option(name, `body:${name}`))),
+  group('Made by people', [new Option('International Space Station', `body:${STATION}`)]),
   group('Constellations', order.map(([name, i]) => new Option(name, String(i)))),
 );
 
@@ -99,18 +101,22 @@ function showBody(name) {
     return;
   }
   if ($('brief').hidden) togglePanel(true);
-  const f = bodyFacts(name, view.time);
+  const f = name === STATION ? stationFacts() : bodyFacts(name, view.time);
   $('intro').hidden = true;
   $('detail').hidden = true;
   $('body').hidden = false;
   $('body-kind').textContent = f.kind;
-  $('body-name').textContent = name;
+  $('body-name').textContent = f.title || name;
   $('body-day').textContent = f.day;
   $('body-year-row').hidden = !f.year;
-  $('body-year').textContent = f.year ? `${f.year} around ${name === 'Moon' ? 'Earth' : 'the Sun'}` : '';
+  $('body-year').textContent = f.year ? `${f.year} around ${name === 'Moon' || name === STATION ? 'Earth' : 'the Sun'}` : '';
   $('body-tilt').textContent = f.tilt;
   $('body-width').textContent = f.width;
   $('body-distance').textContent = f.distance;
+  if (f.note) {
+    $('body-note').textContent = f.note;
+    return;
+  }
   const many = f.moons.length > 1;
   const names = many ? `${f.moons.slice(0, -1).join(', ')} and ${f.moons.at(-1)}` : f.moons[0];
   const moons = f.moons.length === 0 ? ''

@@ -7,6 +7,9 @@ import {
 } from './sky.js';
 import { DWARF_PLANETS, PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn, sunOn } from './planets.js';
 import { IN_MS, OUT_MS, createCloseup } from './closeup.js';
+import { createStation } from './station.js';
+import { STATION } from './station-data.js';
+import { createVisitors } from './visitors.js';
 import { createBloom } from './bloom.js';
 import { everyFrame } from './frames.js';
 
@@ -607,14 +610,19 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   let mode = 'sky'; // or '3d', or 'close' while a body is up close
-  const close = createCloseup(renderer, labelLayer, reduceMotion);
+  // The close-up up now: a body's, or the space station's.
+  const bodyClose = createCloseup(renderer, labelLayer, reduceMotion);
+  const station = createStation(renderer, reduceMotion);
+  let close = bodyClose;
+  const visitors = createVisitors(scene, reduceMotion);
   let drifting = false;
   controls.autoRotateSpeed = DRIFT_TURN;
 
   function drift(on) {
     drifting = on && !reduceMotion.matches;
     controls.autoRotate = drifting;
-    close.drift(drifting);
+    bodyClose.drift(drifting);
+    station.drift(drifting);
   }
 
   function applyLimits() {
@@ -769,11 +777,12 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     }
     select(-1);
     markBody(name);
+    close = name === STATION ? station : bodyClose;
     close.preload(name);
     if (onBody) onBody(name);
     const from3d = mode === '3d';
     mode = 'sky';
-    const at = bodyLabels[name].at;
+    const at = name === STATION ? station.aim(time) : bodyLabels[name].at;
     const dist = from3d ? SKY_DIST.start : THREE.MathUtils.clamp(currentState().dist, SKY_DIST.min, SKY_DIST.max);
     animateTo({ target: new THREE.Vector3(), dir: at.clone().normalize().negate(), dist, mix: 0, fov: skyFov(dist) }, from3d ? MODE_MS : TURN_MS, () => {
       mode = 'close';
@@ -1018,6 +1027,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     }
 
     camera.updateMatrixWorld();
+    const visiting = visitors.update(now, camera, size.h, !tween && (close.phase === 'off' || close.phase === 'on'));
     const moved = !camera.matrixWorld.equals(lastView) || !camera.projectionMatrix.equals(lastProjection);
 
     // The figure under the pointer, worked out again only when the pointer
@@ -1035,7 +1045,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
 
     // When nothing moves or changes, the last frame still stands: skip it.
     // Out of sight nothing is drawn either; the first frame back catches up.
-    if (document.hidden || !(moved || dirty || tween || playing || close.active || drawing)) return;
+    if (document.hidden || !(moved || dirty || tween || playing || close.active || drawing || visiting)) return;
     dirty = false;
     lastView.copy(camera.matrixWorld);
     lastProjection.copy(camera.projectionMatrix);
@@ -1083,7 +1093,9 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     leaveClose,
     setMode,
     drift,
-    set sunlit(on) { close.sunlit = on; },
+    set sunlit(on) { bodyClose.sunlit = on; },
+    // Now and then something crosses the sky (YOLO mode).
+    set visitors(on) { visitors.on = on; },
     setInset,
     home,
     set onMove(fn) { onMove = fn; },

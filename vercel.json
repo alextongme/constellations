@@ -1,0 +1,5 @@
+{
+  "redirects": [
+    { "source": "/", "destination": "https://alextong.me/constellations", "permanent": true }
+  ]
+}

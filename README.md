@@ -16,6 +16,8 @@ The real night sky in your browser: the 8,724 stars you can see with your own ey
 - **Visit the International Space Station.** It is in the list too: a simple model on a real ISS orbit, over the day side of an Earth that turns and is lit as it really is at the time shown, all at real speed.
 - **3D.** Every star flies out to its measured distance, the figure turns side-on, and the flat shape comes apart. The Sun is labelled, so you can see where Earth's view comes from.
 - **Time.** Play runs the clock at a day, a week or a month a second, anywhere from 1800 to 2050, and Now jumps back. Each planet trails where it was over the last 90 days.
+- **YOLO mode.** One button flies a narrated show through the sky: 10 worlds, 6 constellations and one galaxy in 20 stops. A narrator reads each card, with film-style subtitles along the bottom. Back, Pause, Next and Exit stay on screen, and the show runs the same with the sound off.
+- **Music made in the browser.** Slow chords, a low drone and the odd high note are synthesised live, so there is no track to download. The music dips under the narrator, YOLO mode turns it into a brighter piece with a sound for each camera move, and the Sound button mutes it all.
 - **The same on a phone.** Touch wording, 40px tap targets, and the panel becomes a sheet at the bottom with the view centred in the sky above it.
 - **Reduced motion** is respected: no camera flights, and figures appear at once instead of drawing themselves.
 
@@ -74,6 +76,7 @@ It prints the star count, the number without a distance, and any line vertex it 
 ## Tech Stack
 
 - **Three.js**: custom shaders for the stars, the figures and the Milky Way, so 8,724 stars draw in one call
+- **Web Audio API**: the music and sound effects, synthesised in the browser
 - **Vite**: dev server and build
 - **GitHub Pages**: hosting, deployed by GitHub Actions
 - Vanilla JS and CSS, no framework

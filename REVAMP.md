@@ -46,7 +46,7 @@ The original project was built as a Three.js learning exercise over 3 days. It w
 - **No bundler (importmaps)?** — Three.js npm imports make this impractical without a CDN shim.
 
 **Result**:
-- 3 config files → 1 (`vite.config.js`, 7 lines)
+- 3 config files → 1 (`vite.config.js`)
 - 15+ devDependencies → 1 (`vite`)
 - Build time: sub-second
 
@@ -61,26 +61,46 @@ The original project was built as a Three.js learning exercise over 3 days. It w
 - `sources.txt` — reference links (moved to README)
 - `postcss.config.js`, `webpack.*.js` — replaced by Vite
 
-**New structure** (as of the December 2026 rebuild):
+**Structure today** (December 2026). Files marked *pure* import neither Three.js nor the DOM, so the tests run them in Node.
 ```
 scripts/
-  build-sky.mjs    — Builds src/data/sky.json from the HYG and d3-celestial catalogs
+  build-sky.mjs      — Builds src/data/sky.json from the HYG and d3-celestial catalogs
+  textures.py        — Resizes the spacecraft maps into public/textures/
+  narration.py       — Trims and levels the recorded narration, times the subtitles (faster-whisper)
+vite-plugins/
+  absolute-og-image.js — Gives the link-preview image a full address in the build
+public/
+  textures/          — 15 maps for the close-ups (WebP, one PNG), loaded when a body is picked
+  audio/narration/   — 43 narration clips for YOLO mode, loaded as the show plays
 src/
-  main.js          — Entry point: the panel, the list, the Sky / 3D switch
+  main.js            — Entry point: the panel, the list, the Sky / 3D switch, the time controls
   data/
-    sky.json       — 8,724 stars and 88 constellations (CC BY-SA 4.0, see NOTICE.md)
+    sky.json         — 8,724 stars and 88 constellations (CC BY-SA 4.0, see NOTICE.md)
+    captions.json    — Subtitle timings for the narration, written by narration.py
   scripts/
-    scene.js       — Three.js scene: shaders, camera, picking, labels, frame loop
-    sky.js         — Pure sky maths (coordinates, colours, facts), tested in Node
-    look-keys.js   — Which keys turn the view and which belong to a focused control
+    scene.js         — The sky: star, line and Milky Way shaders, camera, picking, labels,
+                       planets and their trails, the frame loop; opens and closes the close-ups
+    closeup.js       — A body's close-up: its own scene, camera and controls, in the body's radius
+    station.js       — The space station's close-up: its own scene, in metres, with Earth below
+    visitors.js      — The faint craft that cross the sky in YOLO mode
+    bloom.js         — The glow around bright things, drawn over the finished frame
+    frames.js        — A frame loop that keeps running when the tab is hidden
+    tour.js          — YOLO mode: the show, its card, narration and subtitles
+    tour-music.js    — The music and sound effects, synthesised with the Web Audio API
+    sky.js           — pure: sky maths (coordinates, colours, constellation facts)
+    planets.js       — pure: the Sun, Moon, planets and dwarf planets on any date, 1800–2050
+    bodies.js        — pure: shape, tilt, spin and moons for the close-ups
+    station-data.js  — pure: the station's orbit and Earth's turn
+    tour-stops.js    — pure: YOLO mode's stops and cards, in order
+    look-keys.js     — pure: which keys turn the view and which belong to a focused control
   styles/
-    main.css       — All styles with CSS custom properties
+    main.css         — All styles with CSS custom properties
 ```
 
 **Key refactoring decisions**:
-- **Single scene module** rather than splitting into `stars.js`, `planets.js`, etc. — the scene is tightly coupled by nature (shared `scene`, `camera`, `renderer`). Over-modularizing would create artificial boundaries and prop-drilling. One focused module with clear sections is the right level of abstraction for this scope.
-- **`import.meta.url` for assets** instead of string paths — Vite resolves these at build time, enabling content hashing and proper asset pipeline.
-- **BufferGeometry API** — the old code used `geometry.vertices` (removed in Three.js r125+). Refactored to use `BufferGeometry` position attributes for asteroid vertex displacement.
+- **The scene split once the close-ups arrived.** The March 2026 revamp kept one scene module because everything in it shared one `scene`, `camera` and `renderer`. A close-up broke that: a planet is drawn in units of its own radius and the space station in metres, while the sky's stars sit 1,000 units out, so each close-up got its own scene, camera and controls, drawn over the sky, and shares only the renderer. `scene.js` still owns the sky and decides which close-up is open. YOLO mode (`tour.js`) is outside the scene on purpose: it moves the camera only through the same calls the list and the Sky / 3D switch use, so the show can never reach a state the page can't.
+- **Pure modules for everything the tests check.** The astronomy (`sky.js`, `planets.js`, `bodies.js`, `station-data.js`) and the tour's script (`tour-stops.js`) touch neither Three.js nor the DOM, so 79 tests run them in Node with no browser and no extra dependencies.
+- **Assets the code loads at run time sit in `public/`** and are addressed from `import.meta.env.BASE_URL`, so they keep their names and are fetched only when needed; the share image is imported through `index.html` so Vite hashes it.
 
 ### Frontend Design — the real sky (December 2026)
 
@@ -133,7 +153,7 @@ The March 2026 revamp kept the 2020 scene: textured planets, ships, asteroids an
 - **Vite, the GitHub Pages pipeline and the tests' runner** — unchanged.
 - **favicon.ico**.
 
-The 3D models, textures, the custom font and the GIFs were deleted; nothing in the new scene uses an image.
+The 2020 3D models, textures, custom font and GIFs were deleted. Images came back later only where they are data: maps made from spacecraft photographs for the Moon, the planets, Pluto and Charon (`public/textures/`, about 6 MB), each loaded when its body is picked.
 
 ## Security
 
@@ -152,7 +172,7 @@ The 3D models, textures, the custom font and the GIFs were deleted; nothing in t
 | Lines of commented-out code | ~200 | 0 |
 | Build toolchain | Webpack 4 + Babel + node-sass + PostCSS | Vite |
 | Deployment | Manual build + commit dist/ | Auto CI/CD on push |
-| Bundle size (JS, gzipped) | ~130KB (unoptimized) | ~280KB, of which ~150KB is the star catalog (Dec 2026) |
-| Other assets loaded | 3 textures + 14 3D models (~14 MB) | none but two web fonts (Dec 2026) |
+| Bundle size (JS, gzipped) | ~130KB (unoptimized) | 323 KB in one file (1.0 MB minified), Dec 2026. Built module by module: three.js 128 KB, the star catalog 150 KB, the app's own code 52 KB |
+| Other assets loaded | 3 textures + 14 3D models (~14 MB) | Two web fonts up front. Then only on demand: a body's map when it is picked (15 files, about 6 MB in all) and the narration as YOLO mode plays (43 clips, about 8 MB) |
 | Responsive | No | Yes |
 | Accessibility | None | Semantic HTML, aria-labels, contrast |

@@ -16,9 +16,10 @@ repository is MIT.
 `public/textures/` is built by `scripts/textures.py` from these downloads,
 resized and saved as WebP (the Moon's heights turned into slopes).
 
-- **Mercury, Venus, Mars, Jupiter, Saturn, Saturn's rings, Uranus, Neptune:**
+- **Mercury, Venus, Earth, Mars, Jupiter, Saturn, Saturn's rings, Uranus, Neptune:**
   Solar System Scope, https://www.solarsystemscope.com/textures/ (`2k_mercury.jpg`,
-  `4k_venus_atmosphere.jpg`, `8k_mars.jpg`, `8k_jupiter.jpg`, `8k_saturn.jpg`,
+  `4k_venus_atmosphere.jpg`, `8k_earth_daymap.jpg`, `8k_earth_nightmap.jpg`,
+  `2k_earth_clouds.jpg`, `8k_mars.jpg`, `8k_jupiter.jpg`, `8k_saturn.jpg`,
   `8k_saturn_ring_alpha.png`, `2k_uranus.jpg`, `2k_neptune.jpg`). Licensed under
   the Creative Commons Attribution 4.0 International License
   (https://creativecommons.org/licenses/by/4.0/). The maps are based on NASA

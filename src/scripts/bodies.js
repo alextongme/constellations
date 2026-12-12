@@ -231,7 +231,7 @@ function distance(km) {
 }
 
 // The close-up spins every body at one turn per SPIN_SECONDS, whatever its real day.
-export const SPIN_SECONDS = 24;
+export const SPIN_SECONDS = 120; // two minutes: slow enough to watch, quick enough to see turning
 export const speedUp = (name) => (turnDays(name) * 86400) / SPIN_SECONDS;
 
 export function bodyFacts(name, ms) {

@@ -29,6 +29,9 @@ MAPS = {
     'neptune': ('2k_neptune.jpg', 2048),
     'pluto': ('pluto_color_mapmosaic.jpg', 4096),
     'charon': ('PIA19866.jpg', 4096),
+    'earth': ('8k_earth_daymap.jpg', 8192),  # under the space station, seen from 400 km up
+    'earth-night': ('8k_earth_nightmap.jpg', 4096),
+    'earth-clouds': ('2k_earth_clouds.jpg', 2048),
 }
 
 for name, (file, width) in MAPS.items():

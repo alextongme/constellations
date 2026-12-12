@@ -12,6 +12,10 @@ levels it, adds a soft hall reverb and writes
 below against the take and writes them to `src/data/captions.json`, so edit
 the words here first if a take says something different.
 
+The `station-` blocks at the end are not in the show yet. The space
+station joins YOLO mode once they are recorded; rename the takes then to
+its number in the order (after the Moon is the natural place).
+
 Words to watch:
 - Betelgeuse: BEET-el-jooz
 - Urbain Le Verrier: oor-BAN luh vair-YAY
@@ -147,3 +151,9 @@ That's the show. Now you drive.
 
 ## 20-outro-fact
 Drag to look around, pick anything from the list, or press Play to run time. The planets are where they really are today.
+
+## station-title
+The International Space Station.
+
+## station-fact
+People have lived up here without a break since November 2000. It goes round the Earth every 93 minutes, at about 28,000 kilometres an hour, so the crew see about sixteen sunrises a day.

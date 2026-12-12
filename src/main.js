@@ -122,7 +122,7 @@ function showBody(name) {
   const moons = f.moons.length === 0 ? ''
     : ` ${names} ${many ? 'are' : 'is'} where ${many ? 'they really are' : 'it really is'} on this date, at the real distance. Zoom out to watch ${many ? 'them' : 'it'} go round.`;
   const pair = name === 'Pluto' ? ' Charon is heavy enough that the two circle a point between them, above Pluto.' : '';
-  const spin = reduceMotion.matches ? '' : `Spinning ${f.sped} times faster than real: one turn every ${SPIN_SECONDS} seconds.`;
+  const spin = reduceMotion.matches ? '' : `Spinning ${f.sped} times faster than real: one turn every ${SPIN_SECONDS / 60} minutes.`;
   const real = f.poleKnown ? 'the shape, tilt and sunlight are real'
     : 'the size and sunlight are real, but no one has measured which way its pole points, so it is drawn upright to its orbit';
   let surface = 'The surface is drawn';

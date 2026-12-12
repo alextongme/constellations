@@ -5,214 +5,238 @@ import * as THREE from 'three';
 // reported seeing. Nothing labels them and no card mentions them. They are
 // drawn in the sky, so a planet or the Earth in a close-up passes in front.
 //
+// Each strange one follows a sighting that was reported in public or caught
+// on released film, and is drawn the way a camera would catch it at night:
+// dark, soft and hard to make out, more lights than shape. A dark body still
+// blots out the stars behind it, as witnesses said.
+//
 // Each is drawn once, flying right, on a small canvas: px is how wide it
 // shows, peak how solid it gets, secs how long it takes to cross, and
 // motion how it moves (see moving below).
 const S = 128;
 const TAU = Math.PI * 2;
 
-const dot = (g, x, y, r, colour) => {
-  g.fillStyle = colour;
-  g.beginPath();
-  g.arc(x, y, r, 0, TAU);
-  g.fill();
+// Blur for the shapes drawn next; lights are soft already. Browsers without
+// canvas filters draw them sharp, which the shrinking to px mostly hides.
+const soft = (g, px) => {
+  g.filter = px ? `blur(${px}px)` : 'none';
 };
-const lit = (g, colour, blur) => {
-  g.shadowColor = colour;
-  g.shadowBlur = blur;
+// A light seen through air: a hot core and a halo of rgb ("r, g, b").
+const light = (g, x, y, r, rgb, a = 1) => {
+  for (const [radius, alpha] of [[r, a * 0.35], [r * 0.32, a]]) {
+    const fade = g.createRadialGradient(x, y, 0, x, y, radius);
+    fade.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+    fade.addColorStop(0.35, `rgba(${rgb}, ${alpha * 0.45})`);
+    fade.addColorStop(1, `rgba(${rgb}, 0)`);
+    g.fillStyle = fade;
+    g.fillRect(x - radius, y - radius, radius * 2, radius * 2);
+  }
 };
-const oval = (g, x, y, rx, ry, colour) => {
-  g.fillStyle = colour;
+const oval = (g, x, y, rx, ry, fill) => {
+  g.fillStyle = fill;
   g.beginPath();
   g.ellipse(x, y, rx, ry, 0, 0, TAU);
   g.fill();
 };
+// Lit from above: pale on top, near black underneath.
+const shade = (g, y0, y1, top, bottom) => {
+  const fade = g.createLinearGradient(0, y0, 0, y1);
+  fade.addColorStop(0, top);
+  fade.addColorStop(1, bottom);
+  return fade;
+};
 
 export const SIGHTINGS = [
-  // Kenneth Arnold, flying past Mount Rainier in 1947, saw nine bright
-  // crescents skipping "like a saucer skipped across water": the first
-  // flying saucers.
-  { px: 34, peak: 0.7, secs: 9, motion: 'skip', draw(g) {
-    lit(g, '#fff', 4);
+  // Kenneth Arnold, flying past Mount Rainier on 24 June 1947, saw nine flat
+  // objects in a long diagonal chain, flashing in the sun like mirrors and
+  // moving "like a saucer if you skip it across the water". His later
+  // drawing shows a crescent, round in front. The first flying saucers.
+  { px: 40, peak: 0.55, secs: 10, motion: 'skip', draw(g) {
+    soft(g, 1.2);
     for (let i = 0; i < 9; i++) {
-      const x = -48 + i * 11, y = -18 + i * 4.5 + (i % 2) * 3;
-      g.fillStyle = '#e8e6df';
+      const x = -52 + i * 12 + (i > 4 ? 6 : 0), y = -20 + i * 4.6;
+      g.fillStyle = '#7d8087';
       g.beginPath();
-      g.arc(x, y, 5, 0.2 * Math.PI, 1.8 * Math.PI);
-      g.arc(x - 3, y, 4, 1.8 * Math.PI, 0.2 * Math.PI, true);
+      g.arc(x, y, 5.5, -0.62 * Math.PI, 0.62 * Math.PI);
+      g.arc(x - 3.5, y, 4.6, 0.6 * Math.PI, -0.6 * Math.PI, true);
       g.fill();
     }
+    soft(g, 0);
+    for (const i of [1, 4, 7]) light(g, -52 + i * 12 + (i > 4 ? 6 : 0) + 2, -20 + i * 4.6, 9, '235, 238, 245', 0.8);
   } },
-  // Nuremberg, 14 April 1561: a broadsheet told of red, blue and black balls,
-  // crosses and great tubes fighting in the dawn sky.
-  { px: 30, peak: 0.6, secs: 14, motion: 'jitter', draw(g) {
-    const colours = ['#b5482e', '#3d5f9c', '#1a1a1a', '#b5482e', '#3d5f9c', '#d9c9a3'];
-    for (let i = 0; i < 11; i++) dot(g, Math.cos(i * 2.4) * (12 + i * 3), Math.sin(i * 2.4) * (8 + i * 2), 4, colours[i % colours.length]);
-    g.strokeStyle = '#d9c9a3';
-    g.lineWidth = 3;
-    for (const [x, y] of [[-30, 22], [26, -24]]) {
-      g.beginPath();
-      g.moveTo(x - 6, y); g.lineTo(x + 6, y); g.moveTo(x, y - 6); g.lineTo(x, y + 6);
-      g.stroke();
-    }
-    g.fillStyle = '#6b5a45';
-    g.fillRect(-44, -36, 30, 8);
-  } },
-  // Ezekiel 1: "their rings were full of eyes", "a wheel in the middle of a wheel".
-  { px: 26, peak: 0.65, secs: 16, motion: 'spin', draw(g) {
-    lit(g, '#ffd98a', 10);
-    g.strokeStyle = '#e9c46a';
-    g.lineWidth = 3;
-    for (const turn of [0, Math.PI / 2]) {
-      g.save();
-      g.rotate(turn);
-      g.beginPath();
-      g.ellipse(0, 0, 40, 16, 0, 0, TAU);
-      g.stroke();
-      for (let i = 0; i < 10; i++) dot(g, Math.cos((i / 10) * TAU) * 40, Math.sin((i / 10) * TAU) * 16, 2.4, '#fff8e1');
-      g.restore();
-    }
-  } },
-  // Belgium, 1989 to 1990: a silent black triangle with a light at each
-  // corner and a red one in the middle, seen by thousands.
-  { px: 26, peak: 0.75, secs: 18, motion: 'glide', draw(g) {
-    g.fillStyle = '#15161a';
-    g.strokeStyle = '#3a3c44';
-    g.lineWidth = 2;
+  // Belgium, 1989 to 1990: thousands, two police officers among them, saw a
+  // silent dark triangle with a white light at each corner and a red one in
+  // the middle, hovering low and then moving off slowly. (The one famous
+  // photograph was later admitted to be faked; the reports stand.)
+  { px: 36, peak: 0.65, secs: 20, motion: 'glide', draw(g) {
+    soft(g, 2.5);
+    g.fillStyle = 'rgba(9, 10, 13, 0.92)';
     g.beginPath();
-    g.moveTo(44, 0); g.lineTo(-30, -38); g.lineTo(-30, 38); g.closePath();
-    g.fill(); g.stroke();
-    lit(g, '#fff', 8);
-    for (const [x, y] of [[38, 0], [-25, -31], [-25, 31]]) dot(g, x, y, 4, '#fdfdf5');
-    lit(g, '#ff3b2f', 10);
-    dot(g, -4, 0, 4, '#ff5a47');
-  } },
-  // Phoenix, 13 March 1997: a vast V of amber lights crossing the city, slowly
-  // and without a sound.
-  { px: 64, peak: 0.45, secs: 22, motion: 'glide', draw(g) {
-    lit(g, '#ffb347', 8);
-    for (let i = -3; i <= 3; i++) dot(g, 40 - Math.abs(i) * 18, i * 15, 3.2, '#ffcf87');
-  } },
-  // Off San Diego, 2004: Navy pilots from the Nimitz chased a white, smooth
-  // "Tic Tac" with no wings that stopped dead and shot off.
-  { px: 14, peak: 0.8, secs: 10, motion: 'dart', draw(g) {
-    lit(g, '#fff', 6);
-    g.fillStyle = '#f4f3ee';
-    g.beginPath();
-    g.roundRect(-40, -15, 80, 30, 15);
+    g.moveTo(46, 0); g.lineTo(-32, -40); g.lineTo(-32, 40); g.closePath();
     g.fill();
+    soft(g, 0);
+    for (const [x, y] of [[38, 0], [-25, -32], [-25, 32]]) light(g, x, y, 14, '240, 242, 236', 0.85);
+    light(g, -6, 0, 12, '255, 70, 50', 0.7);
   } },
-  // Betty and Barney Hill, New Hampshire, 1961: a pancake-shaped craft with a
-  // row of lit windows.
-  { px: 26, peak: 0.7, secs: 14, motion: 'glide', draw(g) {
-    oval(g, 0, 0, 52, 13, '#8f9096');
-    oval(g, 0, -6, 30, 9, '#a9aab0');
-    lit(g, '#bfe6ff', 6);
-    for (let i = -4; i <= 4; i++) dot(g, i * 10, 2, 2.6, '#d8f1ff');
-  } },
-  // The airship wave of 1896 to 1897: a cigar-shaped airship with a gondola
-  // and a sweeping searchlight, reported across America before anyone could
-  // build one.
-  { px: 34, peak: 0.6, secs: 20, motion: 'glide', draw(g) {
-    oval(g, 0, -10, 44, 14, '#9a8f7c');
-    g.fillStyle = '#5e5546';
-    g.fillRect(-12, 6, 24, 7);
-    g.fillStyle = 'rgba(255, 244, 200, 0.28)';
+  // Phoenix, 13 March 1997, about 8 pm: a vast V of amber lights crossed the
+  // city slowly and without a sound, and people under it said the dark shape
+  // between the lights blotted out the stars.
+  { px: 70, peak: 0.45, secs: 24, motion: 'glide', draw(g) {
+    soft(g, 4);
+    g.fillStyle = 'rgba(5, 6, 8, 0.55)';
     g.beginPath();
-    g.moveTo(12, 10); g.lineTo(60, 52); g.lineTo(36, 60); g.closePath();
+    g.moveTo(48, 0); g.lineTo(-38, -54); g.lineTo(-24, -54); g.lineTo(30, 0);
+    g.lineTo(-24, 54); g.lineTo(-38, 54); g.closePath();
     g.fill();
-    lit(g, '#fff4c8', 6);
-    dot(g, 12, 10, 3, '#fff8dc');
+    soft(g, 0);
+    for (let i = -3; i <= 3; i++) light(g, 42 - Math.abs(i) * 23, i * 16, 9, '255, 176, 90', 0.8);
   } },
-  // Foo fighters: the glowing balls that paced Allied bombers at night over
-  // Europe in 1944 and 1945.
-  { px: 22, peak: 0.7, secs: 12, motion: 'skip', draw(g) {
-    lit(g, '#ff8a3d', 18);
-    dot(g, -16, -8, 9, '#ffb36b');
-    dot(g, 18, 10, 9, '#ffb36b');
+  // Off San Diego, November 2004: Navy pilots from the Nimitz chased a smooth
+  // white "Tic Tac" with no wings that stopped dead and shot off. The FLIR
+  // film the Pentagon released shows a soft pale blur.
+  { px: 20, peak: 0.6, secs: 10, motion: 'dart', draw(g) {
+    soft(g, 3);
+    g.fillStyle = 'rgba(214, 217, 216, 0.9)';
+    g.beginPath();
+    g.roundRect(-38, -13, 76, 26, 13);
+    g.fill();
+    soft(g, 0);
+    light(g, 0, 0, 50, '220, 224, 224', 0.25);
   } },
   // US Navy pilots off the East Coast, 2014 to 2015: a dark cube held inside
   // a clear sphere, hanging still against the wind.
-  { px: 18, peak: 0.7, secs: 16, motion: 'dart', draw(g) {
-    g.strokeStyle = 'rgba(220, 230, 240, 0.7)';
-    g.lineWidth = 3;
-    g.beginPath();
-    g.arc(0, 0, 40, 0, TAU);
-    g.stroke();
-    g.fillStyle = 'rgba(220, 230, 240, 0.12)';
-    g.fill();
-    g.fillStyle = '#18191d';
-    g.save();
+  { px: 26, peak: 0.55, secs: 16, motion: 'dart', draw(g) {
+    const rim = g.createRadialGradient(0, 0, 26, 0, 0, 44);
+    rim.addColorStop(0, 'rgba(190, 200, 210, 0.04)');
+    rim.addColorStop(0.75, 'rgba(190, 200, 210, 0.2)');
+    rim.addColorStop(1, 'rgba(190, 200, 210, 0)');
+    g.fillStyle = rim;
+    g.fillRect(-44, -44, 88, 88);
+    soft(g, 1.5);
+    g.fillStyle = 'rgba(12, 12, 15, 0.9)';
     g.rotate(0.5);
-    g.fillRect(-18, -18, 36, 36);
+    g.fillRect(-15, -15, 30, 30);
+  } },
+  // The "Gimbal" film, Navy F/A-18, January 2015: a dark saucer with bumps
+  // above and below, inside a glowing aura, that slowly rolls over.
+  { px: 28, peak: 0.55, secs: 16, motion: 'tumble', draw(g) {
+    g.save();
+    g.scale(1, 0.55);
+    const aura = g.createRadialGradient(0, 0, 10, 0, 0, 60);
+    aura.addColorStop(0, 'rgba(215, 220, 226, 0.85)');
+    aura.addColorStop(0.45, 'rgba(215, 220, 226, 0.4)');
+    aura.addColorStop(1, 'rgba(215, 220, 226, 0)');
+    g.fillStyle = aura;
+    g.fillRect(-60, -60, 120, 120);
     g.restore();
+    soft(g, 2);
+    oval(g, 0, 0, 34, 9, 'rgba(18, 20, 24, 0.95)');
+    oval(g, 0, -8, 11, 6, 'rgba(18, 20, 24, 0.95)');
+    oval(g, 0, 8, 11, 6, 'rgba(18, 20, 24, 0.95)');
   } },
-  // The "Gimbal" video, 2015: a saucer in a glowing haze that slowly rolls
-  // over as it goes.
-  { px: 20, peak: 0.6, secs: 15, motion: 'tumble', draw(g) {
-    lit(g, '#dfe7ef', 22);
-    oval(g, 0, 0, 40, 14, '#cfd7df');
-    oval(g, 0, -10, 16, 10, '#cfd7df');
-  } },
-  // McMinnville, Oregon, 1950: the Trents' two photographs of a flat disc with
-  // a short mast on top, off centre.
-  { px: 24, peak: 0.7, secs: 13, motion: 'glide', draw(g) {
+  // McMinnville, Oregon, 11 May 1950: Paul and Evelyn Trent's two photographs
+  // of a flat grey disc, lit from above, with a short mast off centre.
+  { px: 32, peak: 0.6, secs: 14, motion: 'glide', draw(g) {
     g.rotate(-0.18);
-    oval(g, 0, 0, 46, 10, '#7f7d78');
-    oval(g, 0, -6, 34, 7, '#a19e97');
-    g.fillStyle = '#7f7d78';
-    g.fillRect(8, -22, 4, 14);
+    soft(g, 1.2);
+    oval(g, 0, 0, 46, 9, shade(g, -9, 9, '#8a8883', '#2f2e2b'));
+    oval(g, 0, -6, 30, 6, shade(g, -12, 0, '#9d9a94', '#5a5853'));
+    g.fillStyle = '#4a4844';
+    g.fillRect(9, -20, 3, 12);
   } },
-  // Ours. Starman's red roadster, launched on a Falcon Heavy in February
-  // 2018 and still going round the Sun.
-  { px: 14, peak: 0.8, secs: 12, motion: 'tumble', draw(g) {
-    g.fillStyle = '#c1272d';
+  // Rendlesham Forest, Suffolk, December 1980: the deputy base commander,
+  // Lt Col Halt, recorded "a red sun-like light" in the trees that moved
+  // and pulsed, "like an eye winking", with a dark centre, and that threw
+  // off glowing bits and broke into five white objects (his memo, released
+  // in 1983).
+  { px: 26, peak: 0.6, secs: 18, motion: 'wink', draw(g) {
+    light(g, 0, 0, 44, '255, 80, 40', 0.8);
+    soft(g, 3);
+    oval(g, 0, 0, 7, 9, 'rgba(25, 6, 4, 0.75)');
+    soft(g, 0);
+    for (const [x, y] of [[-34, -10], [-44, 6], [-52, -4], [-58, 12], [-40, 18]]) light(g, x, y, 5, '245, 240, 235', 0.7);
+  } },
+  // Foo fighters: the orange balls of light that paced American night
+  // fighters over the Rhine in late 1944, reported by the 415th Night
+  // Fighter Squadron.
+  { px: 26, peak: 0.5, secs: 12, motion: 'skip', draw(g) {
+    light(g, -18, -8, 24, '255, 140, 60', 0.8);
+    light(g, 16, 10, 22, '255, 140, 60', 0.7);
+  } },
+  // The airship wave of 1896 to 1897, starting over Sacramento: a bright
+  // light with a long dark body behind it, moving slowly against the wind,
+  // sweeping a beam, before anyone could build an airship that did.
+  { px: 38, peak: 0.5, secs: 22, motion: 'glide', draw(g) {
+    soft(g, 6);
+    g.fillStyle = 'rgba(255, 244, 214, 0.1)';
     g.beginPath();
-    g.roundRect(-44, -6, 88, 22, 8);
+    g.moveTo(36, -2); g.lineTo(64, 40); g.lineTo(40, 52); g.closePath();
     g.fill();
-    g.fillRect(-16, -16, 30, 12);
-    dot(g, -26, 18, 9, '#1b1b1b');
-    dot(g, 28, 18, 9, '#1b1b1b');
-    dot(g, 0, -22, 7, '#f2f2f2');
+    soft(g, 3);
+    oval(g, -6, -6, 42, 11, 'rgba(24, 23, 21, 0.85)');
+    soft(g, 0);
+    light(g, 36, -4, 16, '255, 246, 220', 0.9);
+  } },
+  // Ours. Starman's red roadster, sent off on a Falcon Heavy in February
+  // 2018 and still going round the Sun: a red glint, turning over.
+  { px: 18, peak: 0.6, secs: 12, motion: 'tumble', draw(g) {
+    soft(g, 1);
+    g.fillStyle = shade(g, -10, 14, '#a3282c', '#2a0a0b');
+    g.beginPath();
+    g.roundRect(-42, -6, 84, 20, 7);
+    g.fill();
+    oval(g, -24, 14, 8, 7, '#111');
+    oval(g, 26, 14, 8, 7, '#111');
+    oval(g, -4, -9, 4, 5, '#8f8f8a');
   } },
   // A probe in the way of the Voyagers: a big dish and its booms, still
   // calling home from beyond the planets.
-  { px: 18, peak: 0.7, secs: 24, motion: 'glide', draw(g) {
-    oval(g, 0, 0, 10, 34, '#e3e1da');
-    g.strokeStyle = '#b8b5ad';
-    g.lineWidth = 2.5;
+  { px: 24, peak: 0.55, secs: 26, motion: 'glide', draw(g) {
+    soft(g, 0.8);
+    g.strokeStyle = 'rgba(140, 136, 126, 0.8)';
+    g.lineWidth = 2;
     g.beginPath();
     g.moveTo(4, 0); g.lineTo(56, -30); g.moveTo(4, 0); g.lineTo(-40, 34); g.moveTo(4, 6); g.lineTo(30, 44);
     g.stroke();
-    g.fillStyle = '#6f6a5e';
+    g.fillStyle = '#3f3b33';
     g.fillRect(4, -8, 14, 16);
+    const dish = g.createLinearGradient(-10, 0, 10, 0);
+    dish.addColorStop(0, '#d6d3c9');
+    dish.addColorStop(1, '#4d4a43');
+    oval(g, 0, 0, 10, 34, dish);
   } },
-  // A crew capsule on its way somewhere, with a puff from a thruster.
-  { px: 14, peak: 0.75, secs: 11, motion: 'glide', draw(g) {
-    g.fillStyle = '#e8e7e2';
+  // A crew capsule on its way somewhere, sunlit on top, with a faint puff
+  // from a thruster.
+  { px: 20, peak: 0.6, secs: 11, motion: 'glide', draw(g) {
+    soft(g, 1);
+    g.fillStyle = shade(g, -28, 28, '#e4e3de', '#3e3d39');
     g.beginPath();
-    g.moveTo(-30, -28); g.lineTo(-30, 28); g.lineTo(26, 14); g.lineTo(26, -14); g.closePath();
+    g.moveTo(-28, -28); g.lineTo(-28, 28); g.lineTo(26, 13); g.lineTo(26, -13); g.closePath();
     g.fill();
-    dot(g, 40, -18, 7, 'rgba(255, 255, 255, 0.3)');
+    oval(g, -29, 0, 4, 28, '#2e2620');
+    soft(g, 0);
+    light(g, 38, -18, 12, '255, 255, 255', 0.25);
   } },
 ];
 
-// Progress along the way (0 to 1) and a nudge off it in pixels, by motion.
+// Progress along the way (0 to 1), a nudge off it in pixels, a turn, and a
+// brightness, by motion.
 function moving(motion, p, secs) {
   const t = p * secs;
-  if (motion === 'skip') return { p, dy: Math.sin(t * 7) * 2.5, spin: 0 };
-  if (motion === 'jitter') return { p, dx: Math.sin(t * 13.1) * 1.2, dy: Math.cos(t * 9.7) * 1.2, spin: 0 };
-  if (motion === 'spin') return { p, spin: t * 0.9 };
+  if (motion === 'skip') return { p, dy: Math.sin(t * 7) * 2.5, spin: 0, a: 0.75 + 0.25 * Math.sin(t * 11) };
+  if (motion === 'wink') return { p, spin: 0, a: 0.5 + 0.5 * Math.abs(Math.sin(t * 1.3)) };
   if (motion === 'tumble') return { p, spin: t * 0.45 };
   if (motion === 'dart') {
-    // Three dead stops, then gone in a blink.
-    const step = p * 3;
-    const k = Math.floor(step);
-    const f = step - k;
-    return { p: (k + (f < 0.75 ? 0 : (f - 0.75) / 0.25)) / 3, spin: 0 };
+    // In, a dead stop, a hop, another stop, then gone in a blink.
+    const k = DART.findIndex(([at]) => at >= p);
+    const [t0, p0] = DART[k - 1] || DART[0];
+    const [t1, p1] = DART[k] || DART[DART.length - 1];
+    return { p: t1 > t0 ? p0 + ((p - t0) / (t1 - t0)) * (p1 - p0) : p1, spin: 0 };
   }
   return { p, spin: 0 };
 }
+// For dart: [share of the time, share of the way]. Both stops are on screen.
+const DART = [[0, 0], [0.25, 0.3], [0.45, 0.3], [0.5, 0.55], [0.85, 0.55], [0.92, 1], [1, 1]];
 
 export function createVisitors(scene, reduceMotion) {
   const material = new THREE.SpriteMaterial({ transparent: true, depthTest: false, depthWrite: false, opacity: 0 });
@@ -301,7 +325,7 @@ export function createVisitors(scene, reduceMotion) {
     material.rotation = heading + m.spin;
     const size = look.px * perPixel * D;
     sprite.scale.set(size * flip, size, 1);
-    material.opacity = look.peak * Math.min(1, p / 0.15, (1 - p) / 0.15);
+    material.opacity = look.peak * (m.a ?? 1) * Math.min(1, p / 0.15, (1 - p) / 0.15);
     sprite.visible = true;
     return true;
   }

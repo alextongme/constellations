@@ -3,6 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- The page people should find is alextong.me/constellations, which frames this one,
+         so this copy stays out of search. indexifembedded lets Google read it as part of
+         that page; without it the framing page looks empty to Google. -->
+    <meta name="robots" content="noindex, follow" />
+    <meta name="googlebot" content="noindex, indexifembedded" />
     <meta name="description" content="The real night sky in 3D: 8,724 naked-eye stars at their measured positions and distances, the 88 constellations, and the Milky Way. Built with Three.js." />
     <meta property="og:title" content="constellations" />
     <meta property="og:type" content="website" />

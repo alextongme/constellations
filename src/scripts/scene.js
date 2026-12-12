@@ -6,8 +6,7 @@ import {
   equatorialToScene, starColor, starPositions, unitFromRaDec, SKY_RADIUS,
 } from './sky.js';
 import { DWARF_PLANETS, PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn, sunOn } from './planets.js';
-import { IN_MS, OUT_MS, createCloseup } from './closeup.js';
-import { createStation } from './station.js';
+import { IN_MS, OUT_MS } from './bodies.js';
 import { STATION } from './station-data.js';
 import { createVisitors } from './visitors.js';
 import { createBloom } from './bloom.js';
@@ -623,19 +622,41 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   controls.enableDamping = true;
   controls.dampingFactor = 0.08;
   let mode = 'sky'; // or '3d', or 'close' while a body is up close
-  // The close-up up now: a body's, or the space station's.
-  const bodyClose = createCloseup(renderer, labelLayer, reduceMotion);
-  const station = createStation(renderer, reduceMotion);
-  let close = bodyClose;
+  // The close-ups are modules of their own (closeup.js for a body,
+  // station.js for the space station), fetched the first time one is picked,
+  // so the page starts without them. Until then nothing is up close.
+  const NONE = { active: false, phase: 'off', name: null, fade: () => 0 };
+  const closeups = {}; // 'body' and 'station': each a promise that its close-up is made
+  let bodyClose = null;
+  let station = null;
+  let close = NONE; // the close-up up now: a body's, or the space station's
+  let pendingBody = null; // picked, waiting for its close-up's module
+  let sunlit = false;
   const visitors = createVisitors(scene, reduceMotion);
   let drifting = false;
   controls.autoRotateSpeed = DRIFT_TURN;
 
+  function loadCloseup(name) {
+    const kind = name === STATION ? 'station' : 'body';
+    if (closeups[kind]) return closeups[kind];
+    const made = kind === 'station'
+      ? import('./station.js').then(({ createStation }) => { station = createStation(renderer, reduceMotion); })
+      : import('./closeup.js').then(({ createCloseup }) => {
+        bodyClose = createCloseup(renderer, labelLayer, reduceMotion);
+        bodyClose.sunlit = sunlit;
+      });
+    closeups[kind] = made.then(() => drift(drifting), (error) => {
+      closeups[kind] = null; // the next pick tries again
+      throw error;
+    });
+    return closeups[kind];
+  }
+
   function drift(on) {
     drifting = on && !reduceMotion.matches;
     controls.autoRotate = drifting;
-    bodyClose.drift(drifting);
-    station.drift(drifting);
+    if (bodyClose) bodyClose.drift(drifting);
+    if (station) station.drift(drifting);
   }
 
   function applyLimits() {
@@ -767,6 +788,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   }
 
   function select(index, { turn = true } = {}) {
+    pendingBody = null;
     selected = index;
     markBody(null);
     showFigure(pickedLines, index);
@@ -782,19 +804,34 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     for (const [body, l] of Object.entries(bodyLabels)) l.el.classList.toggle('is-selected', body === name);
   }
 
-  // Picked from the list: turn to the body, then fly up close to it.
+  // Picked from the list: turn to the body, then fly up close to it. The
+  // first pick of a body or the station fetches its close-up first; picking
+  // anything else meanwhile drops this one.
   function goTo(name) {
     if (mode === 'close') {
       leaveClose(() => goTo(name));
       return;
     }
+    const closeup = name === STATION ? station : bodyClose;
+    if (!closeup) {
+      pendingBody = name;
+      loadCloseup(name).then(() => {
+        if (pendingBody !== name) return;
+        pendingBody = null;
+        goTo(name);
+      }, (error) => {
+        if (pendingBody === name) pendingBody = null;
+        console.error(error);
+      });
+      return;
+    }
     select(-1);
     markBody(name);
-    close = name === STATION ? station : bodyClose;
+    close = closeup;
     close.preload(name);
-    if (onBody) onBody(name);
     const from3d = mode === '3d';
     mode = 'sky';
+    if (onBody) onBody(name);
     const at = name === STATION ? station.aim(time) : bodyLabels[name].at;
     const dist = from3d ? SKY_DIST.start : THREE.MathUtils.clamp(currentState().dist, SKY_DIST.min, SKY_DIST.max);
     animateTo({ target: new THREE.Vector3(), dir: at.clone().normalize().negate(), dist, mix: 0, fov: skyFov(dist) }, from3d ? MODE_MS : TURN_MS, () => {
@@ -829,6 +866,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
 
   // Back to where the page opens: the sky view, facing the centre of the galaxy.
   function home() {
+    pendingBody = null;
     if (mode === 'close') {
       leaveClose(home);
       return;
@@ -840,6 +878,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   }
 
   function setMode(next) {
+    pendingBody = null;
     if (mode === 'close') {
       leaveClose(next === '3d' ? () => setMode('3d') : null);
       return;
@@ -1106,7 +1145,10 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     leaveClose,
     setMode,
     drift,
-    set sunlit(on) { bodyClose.sunlit = on; },
+    set sunlit(on) {
+      sunlit = on;
+      if (bodyClose) bodyClose.sunlit = on;
+    },
     // Now and then something crosses the sky (YOLO mode).
     set visitors(on) { visitors.on = on; },
     setInset,
@@ -1114,7 +1156,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     set onMove(fn) { onMove = fn; },
     get mode() { return mode; },
     // Nothing on its way anywhere: no turn under way, no close-up flying in or out.
-    get settled() { return !tween && (close.phase === 'off' || close.phase === 'on'); },
+    get settled() { return !pendingBody && !tween && (close.phase === 'off' || close.phase === 'on'); },
     get time() { return time; },
     get playing() { return playing; },
     play(on) {

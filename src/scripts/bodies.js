@@ -230,6 +230,11 @@ function distance(km) {
   return `${size} · ${light}`;
 }
 
+// How long a close-up's flight in and out takes. Here rather than in
+// closeup.js, so the sky can time the flight without loading the close-up.
+export const IN_MS = 2600;
+export const OUT_MS = 1600;
+
 // The close-up spins every body at one turn per SPIN_SECONDS, whatever its real day.
 export const SPIN_SECONDS = 120; // two minutes: slow enough to watch, quick enough to see turning
 export const speedUp = (name) => (turnDays(name) * 86400) / SPIN_SECONDS;

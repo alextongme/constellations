@@ -51,6 +51,8 @@ Some numbers from the data: the nearest star is Alpha Centauri at 4.3 light-year
 
 The 3D view is one number. Every star is uploaded to the GPU once with two positions: `aSky`, its direction on the sky, and `aSpace`, where it really sits in space. The vertex shader draws it at `mix(aSky, aSpace, uMix)`, and pressing **3D** animates the uniform `uMix` from 0 to 1. Brightness blends the same way, from the apparent magnitude seen from Earth to the magnitude seen from wherever the camera is. The constellation lines read the same `uMix`, so all 8,724 stars move in a single draw call, the figures move with them, and the CPU does no per-star work. The shaders are in [`src/scripts/scene.js`](./src/scripts/scene.js).
 
+The close-ups load only when they are first picked: `closeup.js` (11 KB gzipped) for a body and `station.js` (4 KB) for the space station. That took the script the page starts with from 1,016 KB to 977 KB minified, 323 KB to 311 KB gzipped, measured with `npm run build`. The saving is small because three.js (about 127 KB gzipped) and the star catalogue (150 KB) are most of what is left, and both are needed for the first frame.
+
 ## Data and licences
 
 - **Stars:** [HYG Database v4.1](https://github.com/astronexus/HYG-Database) by David Nash, CC BY-SA 4.0.

@@ -80,8 +80,10 @@ src/
   scripts/
     scene.js         — The sky: star, line and Milky Way shaders, camera, picking, labels,
                        planets and their trails, the frame loop; opens and closes the close-ups
-    closeup.js       — A body's close-up: its own scene, camera and controls, in the body's radius
-    station.js       — The space station's close-up: its own scene, in metres, with Earth below
+    closeup.js       — A body's close-up: its own scene, camera and controls, in the body's radius;
+                       loaded the first time a body is picked
+    station.js       — The space station's close-up: its own scene, in metres, with Earth below;
+                       loaded the first time the station is picked
     visitors.js      — The faint craft that cross the sky in YOLO mode
     bloom.js         — The glow around bright things, drawn over the finished frame
     frames.js        — A frame loop that keeps running when the tab is hidden
@@ -99,6 +101,7 @@ src/
 
 **Key refactoring decisions**:
 - **The scene split once the close-ups arrived.** The March 2026 revamp kept one scene module because everything in it shared one `scene`, `camera` and `renderer`. A close-up broke that: a planet is drawn in units of its own radius and the space station in metres, while the sky's stars sit 1,000 units out, so each close-up got its own scene, camera and controls, drawn over the sky, and shares only the renderer. `scene.js` still owns the sky and decides which close-up is open. YOLO mode (`tour.js`) is outside the scene on purpose: it moves the camera only through the same calls the list and the Sky / 3D switch use, so the show can never reach a state the page can't.
+- **The close-ups load when first picked; YOLO mode does not.** `closeup.js` and `station.js` are fetched with `import()` the first time a body or the station is picked, and the turn towards it waits for them. YOLO mode stays in the main bundle on purpose: the page's music (`tour-music.js`) plays from the first click anywhere, and Safari lets the narrator speak later only if its first `play()` runs inside the YOLO click itself, which an `await import()` would break. The split saved 12.7 KB gzipped (4%), because three.js and the star catalog are most of the bundle.
 - **Pure modules for everything the tests check.** The astronomy (`sky.js`, `planets.js`, `bodies.js`, `station-data.js`) and the tour's script (`tour-stops.js`) touch neither Three.js nor the DOM, so 79 tests run them in Node with no browser and no extra dependencies.
 - **Assets the code loads at run time sit in `public/`** and are addressed from `import.meta.env.BASE_URL`, so they keep their names and are fetched only when needed; the share image is imported through `index.html` so Vite hashes it.
 
@@ -172,7 +175,7 @@ The 2020 3D models, textures, custom font and GIFs were deleted. Images came bac
 | Lines of commented-out code | ~200 | 0 |
 | Build toolchain | Webpack 4 + Babel + node-sass + PostCSS | Vite |
 | Deployment | Manual build + commit dist/ | Auto CI/CD on push |
-| Bundle size (JS, gzipped) | ~130KB (unoptimized) | 323 KB in one file (1.0 MB minified), Dec 2026. Built module by module: three.js 128 KB, the star catalog 150 KB, the app's own code 52 KB |
+| Bundle size (JS, gzipped) | ~130KB (unoptimized) | 311 KB at first load (977 KB minified), Dec 2026, plus 11 KB for the first body close-up and 4 KB for the station's. Built module by module: three.js 127 KB, the star catalog 150 KB, the app's own code 33 KB at first load |
 | Other assets loaded | 3 textures + 14 3D models (~14 MB) | Two web fonts up front. Then only on demand: a body's map when it is picked (15 files, about 6 MB in all) and the narration as YOLO mode plays (43 clips, about 8 MB) |
 | Responsive | No | Yes |
 | Accessibility | None | Semantic HTML, aria-labels, contrast |

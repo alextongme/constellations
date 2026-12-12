@@ -124,6 +124,7 @@ function showBody(name) {
     show(-1);
     return;
   }
+  syncMode(); // the first close-up starts late, once its module has loaded
   if ($('brief').hidden) togglePanel(true);
   const f = name === STATION ? stationFacts() : bodyFacts(name, view.time);
   $('intro').hidden = true;

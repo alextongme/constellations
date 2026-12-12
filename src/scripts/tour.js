@@ -32,6 +32,7 @@ const SPLASH_MS = 3200;
 const FIRST_LINE_MS = 2000; // quiet before "Buckle up", for the title card's rise and boom
 const BEAT_MS = 800; // quiet between one line and the next, after its echo
 const VOICE_GAP_MS = 900; // a beat of quiet after a card's last line
+const VOICE_LEVEL = 0.8; // the narrator, about 2 dB under the clips' own level (an iPhone ignores this and plays them in full)
 const SOUND_KEY = 'constellations:sound';
 const $ = (id) => document.getElementById(id);
 const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -78,6 +79,7 @@ export function createTour({ view, sky, show, syncMode, onToggle }) {
   let soundOn = true;
   try { soundOn = localStorage.getItem(SOUND_KEY) !== 'off'; } catch {}
   voice.muted = !soundOn;
+  voice.volume = VOICE_LEVEL;
   const music = createMusic();
   voice.addEventListener('loadedmetadata', () => { voiceMs = Number.isFinite(voice.duration) ? voice.duration * 1000 : 0; });
   voice.addEventListener('playing', () => {

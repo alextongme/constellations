@@ -44,7 +44,7 @@ const PIECES = {
   },
 };
 const LEVEL = 0.5;
-const DUCKED = 0.22; // while the narrator talks: about 10 dB under the voice
+const DUCKED = 0.22; // while the narrator talks: about 8 dB under the voice at its level in tour.js
 const AHEAD_S = 2;
 const FX_LEVEL = 0.75;
 const HALL_S = 1.3; // the narrator's hall: its time to fade by 60 dB

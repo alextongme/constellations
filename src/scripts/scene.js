@@ -280,7 +280,7 @@ const milkyWayFragment = /* glsl */ `
   }
 `;
 
-export function createScene(container, labelLayer, sky, { onSelect, onTime, onBody } = {}) {
+export function createScene(container, labelLayer, sky, { onSelect, onTime, onBody, onLost } = {}) {
   const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(skyFov(SKY_DIST.start), window.innerWidth / window.innerHeight, 0.05, 80000);
@@ -462,6 +462,16 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
 
   let time = 0;
   let dirty = true; // something changed that a moved camera would not show
+
+  // The graphics card can drop the WebGL context (a driver reset, or too many
+  // pages using it). Three.js asks for it back and rebuilds what it drew; the
+  // page says what happened meanwhile, and the first frame back is drawn even
+  // if nothing has moved.
+  renderer.domElement.addEventListener('webglcontextlost', () => { if (onLost) onLost(true); });
+  renderer.domElement.addEventListener('webglcontextrestored', () => {
+    dirty = true;
+    if (onLost) onLost(false);
+  });
   function setTime(ms) {
     time = Math.min(VALID_TO, Math.max(VALID_FROM, ms));
     dirty = true;

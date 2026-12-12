@@ -30,8 +30,31 @@ $('pick').append(
   group('Constellations', order.map(([name, i]) => new Option(name, String(i)))),
 );
 
-const view = createScene($('scene-container'), $('labels'), sky, { onSelect: show, onTime: showTime, onBody: showBody });
-$('sky-status').hidden = true; // "Loading the sky", up until the scene is drawing
+// One line in the middle of the screen: "Loading the sky" until the scene is
+// drawing, then only when the sky cannot be drawn.
+function skyStatus(text) {
+  $('sky-status').textContent = text;
+  $('sky-status').hidden = !text;
+}
+
+// The sky needs WebGL 2. Where the browser cannot start it, say so and hide
+// the controls that would do nothing, instead of leaving them over a black page.
+function startSky() {
+  try {
+    return createScene($('scene-container'), $('labels'), sky, { onSelect: show, onTime: showTime, onBody: showBody, onLost });
+  } catch (error) {
+    document.body.classList.add('no-sky');
+    skyStatus('This sky is drawn with WebGL 2, and this browser could not start it. Turning on hardware acceleration, or trying another browser, may help.');
+    throw error; // nothing below works without the scene
+  }
+}
+
+function onLost(lost) {
+  skyStatus(lost ? 'The graphics card stopped drawing the sky. It should come back in a moment; if it does not, reload the page.' : '');
+}
+
+const view = startSky();
+skyStatus('');
 
 // The clock for the planets and the Moon. Called every frame while playing,
 // so the page is only touched when the text changes.

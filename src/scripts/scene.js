@@ -288,6 +288,9 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   renderer.setClearColor(0x05060a);
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setSize(window.innerWidth, window.innerHeight);
+  // The picture itself says nothing to a screen reader; the panel carries the facts.
+  renderer.domElement.setAttribute('role', 'img');
+  renderer.domElement.setAttribute('aria-label', 'The night sky. Drag or use the arrow keys to look around; pick a constellation, planet or the space station from the panel.');
   container.appendChild(renderer.domElement);
 
   // ── Star positions in both views ──

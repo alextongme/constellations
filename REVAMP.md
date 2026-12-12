@@ -149,6 +149,8 @@ The March 2026 revamp kept the 2020 scene: textured planets, ships, asteroids an
 
 **Tradeoff**: GitHub Pages doesn't support server-side redirects or edge functions. Not relevant for this project, but worth noting.
 
+**Update, 2026-12-12**: hosting moved to Vercel, which deploys on every push to `master`. alextong.me serves the app at `/constellations` through a proxy, and the redirect GitHub Pages couldn't do (this host's root to that page) is now in `vercel.json`. The Pages workflow is gone; CI still runs the tests and the build.
+
 ### What Was Kept
 
 - **The name and the idea** — a sky you can turn around in, now with the real stars.

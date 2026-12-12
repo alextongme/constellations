@@ -94,7 +94,15 @@ npm run dev
 npm test
 ```
 
-16 tests on Node's built-in test runner, no extra dependencies. They check the data (88 constellations, every line points at a real star, only naked-eye stars), the numbers the page quotes (Orion, Alpha Centauri, the farthest and median distances), the sky maths (the galactic centre lands at longitude 0 and latitude 0, star colours stay in range), that `index.html` has every element the scripts look up, and that the link-preview image gets a full address in the build. CI runs them and the build on each push.
+79 tests on Node's built-in test runner, no extra dependencies. The strongest are the checks against JPL Horizons: the planets, the five dwarf planets and the Moon are compared with Horizons' positions and magnitudes (and, for the Moon, its phase and width) on dates from 1900 to 2050, and Jupiter and Saturn must meet at the 2020 great conjunction. The rest check:
+
+- **Close-ups:** each body's tilt and spin period against the published values, Haumea's, Makemake's and Eris's poles, Pluto and Charon going round the point between them, and every moon back at its start after one orbit.
+- **Space station:** a 51.6° orbit that starts in sunlight heading sunward, goes round in about 93 minutes, and an Earth that turns once a sidereal day.
+- **YOLO mode:** every stop names a body or constellation the sky has, and has its card, title, narration clip and subtitles in order; the tour starts and ends facing the centre of the galaxy.
+- **Data and sky maths:** 88 constellations, every line points at a real star, only naked-eye stars, the numbers the page quotes (Orion, Alpha Centauri, the farthest and median distances), the galactic centre and pole land where they should, and star colours stay in range.
+- **The page:** the arrow keys turn the view, `index.html` has every element the scripts look up, and the link-preview image gets a full address in the build.
+
+CI runs them and the build on each push.
 
 ## Architecture
 

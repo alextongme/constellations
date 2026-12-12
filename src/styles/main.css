@@ -968,6 +968,13 @@ kbd {
 /* ── Narrow phones: Back and the two buttons fill the bar, so the wordmark
    steps out of sight (it stays the page's heading for screen readers) ── */
 @media (max-width: 380px) {
+  /* The time controls need about 310px at full spacing; tighten them so Now
+     stays on screen at 320px */
+  .time { letter-spacing: 0.04em; }
+  .time__btn { padding: 8px 10px; }
+  .time__date { min-width: 0; padding: 0 8px; white-space: nowrap; }
+  .time__rate { padding: 0 6px; }
+
   .hud__title {
     position: absolute;
     width: 1px;

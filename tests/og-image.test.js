@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { absoluteOgImage } from '../vite-plugins/absolute-og-image.js';
 
-const origin = 'https://alextongme.github.io';
+const origin = 'https://alextong.me';
 
 describe('absoluteOgImage', () => {
   it('puts the site origin in front of the path the build wrote', () => {
     const built = '<meta property="og:image" content="/constellations/assets/constellations-abc123.png" />';
     assert.equal(
       absoluteOgImage(built, origin),
-      '<meta property="og:image" content="https://alextongme.github.io/constellations/assets/constellations-abc123.png" />',
+      '<meta property="og:image" content="https://alextong.me/constellations/assets/constellations-abc123.png" />',
     );
   });
 

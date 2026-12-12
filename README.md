@@ -4,7 +4,7 @@
 
 The real night sky in your browser: the 8,724 stars you can see with your own eyes, each at its measured position, joined into the 88 official constellations, over the Milky Way, with the Moon, all eight planets and the five dwarf planets where they are today, and a clock you can run to watch them move. Press **3D** and every star moves out to its true distance, so you can watch the constellations fall apart. Built with Three.js.
 
-**[Live Demo](https://alextongme.github.io/constellations/)**
+**[Live Demo](https://alextong.me/constellations)**
 
 ![Orion picked in the sky view: its figure drawn in amber, with a card giving its 23 stars, its brightest star Rigel and its distances of 26 to 1,977 light-years](./docs/sky-orion.jpg)
 
@@ -80,7 +80,7 @@ It prints the star count, the number without a distance, and any line vertex it 
 - **Three.js**: custom shaders for the stars, the figures and the Milky Way, so 8,724 stars draw in one call
 - **Web Audio API**: the music and sound effects, synthesised in the browser
 - **Vite**: dev server and build
-- **GitHub Pages**: hosting, deployed by GitHub Actions
+- **Vercel**: hosting, deployed on every push to `master`
 - Vanilla JS and CSS, no framework
 
 ## Run it locally

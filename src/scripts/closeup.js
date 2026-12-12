@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { equatorialToScene } from './sky.js';
 import { SUN_RADIUS_KM, seenFrom } from './planets.js';
-import { BODIES, MAPS, MOONS, RING_SPAN_KM, axes, daysFromJ2000, speedUp, systemAt } from './bodies.js';
+import { BODIES, IN_MS, MAPS, MOONS, OUT_MS, RING_SPAN_KM, axes, daysFromJ2000, speedUp, systemAt } from './bodies.js';
 
 // The close-up: one body at the middle of its own small scene, drawn over
 // the sky. Lengths are in the body's equator radius. The camera arrives from
@@ -12,8 +12,6 @@ import { BODIES, MAPS, MOONS, RING_SPAN_KM, axes, daysFromJ2000, speedUp, system
 const FOV = 30;
 const DRIFT_TURN = 0.2; // YOLO mode's slow circle round the body, about a degree a second
 const DRIFT_IN = 0.006; // and its slow push in: the share of the distance closed each second
-export const IN_MS = 2600;
-export const OUT_MS = 1600;
 const MOON_MIN_PX = 4; // small moons are drawn at least this wide, so they show
 const RAD = Math.PI / 180;
 // YOLO mode keeps to the day side: it arrives this far round from the Sun, so

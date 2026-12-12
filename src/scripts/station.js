@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { equatorialToScene } from './sky.js';
 import { sunOn } from './planets.js';
 import { EARTH_KM, STATION_KM, earthTurn, stationAt, stationOrbit } from './station-data.js';
-import { IN_MS, OUT_MS } from './closeup.js';
+import { IN_MS, OUT_MS } from './bodies.js';
 
 // The space station's close-up: the station with Earth below, drawn over the
 // sky like the bodies' close-ups (closeup.js), and opened and left the same

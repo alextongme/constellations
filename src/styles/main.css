@@ -54,6 +54,30 @@ button, select {
   height: 100% !important;
 }
 
+/* Loading, or the sky not drawing: one line in the middle of the screen. */
+.sky-status {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  padding: 24px max(24px, calc((100% - 40em) / 2)); /* lines no longer than 40em */
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  line-height: 1.7;
+  color: var(--dim);
+  pointer-events: none;
+}
+
+.sky-status[hidden] { display: none; }
+
+/* No WebGL: keep Back, the title and the links; hide what cannot work. */
+.no-sky .hud__actions,
+.no-sky .hud__main > *,
+.no-sky .time,
+.no-sky .sound-btn { display: none; }
+
 .labels {
   position: fixed;
   inset: 0;

@@ -11,6 +11,9 @@
   },
   "author": "alextongme",
   "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
   "dependencies": {
     "gsap": "^3.12.5",
     "three": "^0.170.0"

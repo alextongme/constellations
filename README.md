@@ -16,6 +16,8 @@ The real night sky in your browser: the 8,724 stars you can see with your own ey
 - **Visit the International Space Station.** It is in the list too: a simple model on a real ISS orbit, over the day side of an Earth that turns and is lit as it really is at the time shown, all at real speed.
 - **3D.** Every star flies out to its measured distance, the figure turns side-on, and the flat shape comes apart. The Sun is labelled, so you can see where Earth's view comes from.
 - **Time.** Play runs the clock at a day, a week or a month a second, anywhere from 1800 to 2050, and Now jumps back. Each planet trails where it was over the last 90 days.
+- **YOLO mode.** One button flies a narrated show through the sky: 10 worlds, 6 constellations and one galaxy in 20 stops. A narrator reads each card, with film-style subtitles along the bottom. Back, Pause, Next and Exit stay on screen, and the show runs the same with the sound off.
+- **Music made in the browser.** Slow chords, a low drone and the odd high note are synthesised live, so there is no track to download. The music dips under the narrator, YOLO mode turns it into a brighter piece with a sound for each camera move, and the Sound button mutes it all.
 - **The same on a phone.** Touch wording, 40px tap targets, and the panel becomes a sheet at the bottom with the view centred in the sky above it.
 - **Reduced motion** is respected: no camera flights, and figures appear at once instead of drawing themselves.
 
@@ -49,6 +51,8 @@ Some numbers from the data: the nearest star is Alpha Centauri at 4.3 light-year
 
 The 3D view is one number. Every star is uploaded to the GPU once with two positions: `aSky`, its direction on the sky, and `aSpace`, where it really sits in space. The vertex shader draws it at `mix(aSky, aSpace, uMix)`, and pressing **3D** animates the uniform `uMix` from 0 to 1. Brightness blends the same way, from the apparent magnitude seen from Earth to the magnitude seen from wherever the camera is. The constellation lines read the same `uMix`, so all 8,724 stars move in a single draw call, the figures move with them, and the CPU does no per-star work. The shaders are in [`src/scripts/scene.js`](./src/scripts/scene.js).
 
+The close-ups load only when they are first picked: `closeup.js` (11 KB gzipped) for a body and `station.js` (4 KB) for the space station. That took the script the page starts with from 1,016 KB to 977 KB minified, 323 KB to 311 KB gzipped, measured with `npm run build`. The saving is small because three.js (about 127 KB gzipped) and the star catalogue (150 KB) are most of what is left, and both are needed for the first frame.
+
 ## Data and licences
 
 - **Stars:** [HYG Database v4.1](https://github.com/astronexus/HYG-Database) by David Nash, CC BY-SA 4.0.
@@ -74,6 +78,7 @@ It prints the star count, the number without a distance, and any line vertex it 
 ## Tech Stack
 
 - **Three.js**: custom shaders for the stars, the figures and the Milky Way, so 8,724 stars draw in one call
+- **Web Audio API**: the music and sound effects, synthesised in the browser
 - **Vite**: dev server and build
 - **GitHub Pages**: hosting, deployed by GitHub Actions
 - Vanilla JS and CSS, no framework
@@ -94,7 +99,15 @@ npm run dev
 npm test
 ```
 
-16 tests on Node's built-in test runner, no extra dependencies. They check the data (88 constellations, every line points at a real star, only naked-eye stars), the numbers the page quotes (Orion, Alpha Centauri, the farthest and median distances), the sky maths (the galactic centre lands at longitude 0 and latitude 0, star colours stay in range), that `index.html` has every element the scripts look up, and that the link-preview image gets a full address in the build. CI runs them and the build on each push.
+79 tests on Node's built-in test runner, no extra dependencies. The strongest are the checks against JPL Horizons: the planets, the five dwarf planets and the Moon are compared with Horizons' positions and magnitudes (and, for the Moon, its phase and width) on dates from 1900 to 2050, and Jupiter and Saturn must meet at the 2020 great conjunction. The rest check:
+
+- **Close-ups:** each body's tilt and spin period against the published values, Haumea's, Makemake's and Eris's poles, Pluto and Charon going round the point between them, and every moon back at its start after one orbit.
+- **Space station:** a 51.6° orbit that starts in sunlight heading sunward, goes round in about 93 minutes, and an Earth that turns once a sidereal day.
+- **YOLO mode:** every stop names a body or constellation the sky has, and has its card, title, narration clip and subtitles in order; the tour starts and ends facing the centre of the galaxy.
+- **Data and sky maths:** 88 constellations, every line points at a real star, only naked-eye stars, the numbers the page quotes (Orion, Alpha Centauri, the farthest and median distances), the galactic centre and pole land where they should, and star colours stay in range.
+- **The page:** the arrow keys turn the view, `index.html` has every element the scripts look up, and the link-preview image gets a full address in the build.
+
+CI runs them and the build on each push.
 
 ## Architecture
 

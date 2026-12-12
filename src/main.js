@@ -31,6 +31,7 @@ $('pick').append(
 );
 
 const view = createScene($('scene-container'), $('labels'), sky, { onSelect: show, onTime: showTime, onBody: showBody });
+$('sky-status').hidden = true; // "Loading the sky", up until the scene is drawing
 
 // The clock for the planets and the Moon. Called every frame while playing,
 // so the page is only touched when the text changes.

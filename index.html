@@ -18,9 +18,14 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,500&family=IBM+Plex+Mono:wght@400&display=swap" rel="stylesheet" />
     <title>constellations</title>
+    <noscript>
+      <style>.sky-status:not(.sky-status--noscript), .hud__actions, .hud__main > *, .time, .sound-btn { display: none !important; }</style>
+    </noscript>
   </head>
   <body>
     <div id="scene-container"></div>
+    <p class="sky-status" id="sky-status" role="status">Loading the sky&hellip;</p>
+    <noscript><p class="sky-status sky-status--noscript">This sky is drawn with JavaScript. Turn it on to see the stars.</p></noscript>
     <div class="labels" id="labels" aria-hidden="true"></div>
 
     <div class="hud">

@@ -177,7 +177,7 @@ The 2020 3D models, textures, custom font and GIFs were deleted. Images came bac
 | Lines of commented-out code | ~200 | 0 |
 | Build toolchain | Webpack 4 + Babel + node-sass + PostCSS | Vite |
 | Deployment | Manual build + commit dist/ | Auto CI/CD on push |
-| Bundle size (JS, gzipped) | ~130KB (unoptimized) | 311 KB at first load (977 KB minified), Dec 2026, plus 11 KB for the first body close-up and 4 KB for the station's. Built module by module: three.js 127 KB, the star catalog 150 KB, the app's own code 33 KB at first load |
+| Bundle size (JS, gzipped) | ~130KB (unoptimized) | 311 KB at first load (977 KB minified), Dec 2026, plus 11 KB for the first body close-up and 7 KB for the station's. Built module by module: three.js 127 KB, the star catalog 150 KB, the app's own code 33 KB at first load |
 | Other assets loaded | 3 textures + 14 3D models (~14 MB) | Two web fonts up front. Then only on demand: a body's map when it is picked (15 files, about 6 MB in all) and the narration as YOLO mode plays (43 clips, about 8 MB) |
 | Responsive | No | Yes |
 | Accessibility | None | Semantic HTML, aria-labels, contrast |

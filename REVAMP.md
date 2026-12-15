@@ -70,7 +70,7 @@ scripts/
 vite-plugins/
   absolute-og-image.js — Gives the link-preview image a full address in the build
 public/
-  textures/          — 15 maps for the close-ups (WebP, one PNG), loaded when a body is picked
+  textures/          — 18 maps for the close-ups (WebP, one PNG), loaded when a body is picked
   audio/narration/   — 43 narration clips for YOLO mode, loaded as the show plays
 src/
   main.js            — Entry point: the panel, the list, the Sky / 3D switch, the time controls
@@ -158,7 +158,7 @@ The March 2026 revamp kept the 2020 scene: textured planets, ships, asteroids an
 - **Vite, the GitHub Pages pipeline and the tests' runner** — unchanged.
 - **favicon.ico**.
 
-The 2020 3D models, textures, custom font and GIFs were deleted. Images came back later only where they are data: maps made from spacecraft photographs for the Moon, the planets, Pluto and Charon (`public/textures/`, about 6 MB), each loaded when its body is picked.
+The 2020 3D models, textures, custom font and GIFs were deleted. Images came back later only where they are data: maps made from spacecraft photographs for the Moon, the planets, Pluto and Charon (`public/textures/`, about 16 MB, most of it Earth's), each loaded when its body is picked.
 
 ## Security
 
@@ -178,6 +178,6 @@ The 2020 3D models, textures, custom font and GIFs were deleted. Images came bac
 | Build toolchain | Webpack 4 + Babel + node-sass + PostCSS | Vite |
 | Deployment | Manual build + commit dist/ | Auto CI/CD on push |
 | Bundle size (JS, gzipped) | ~130KB (unoptimized) | 311 KB at first load (977 KB minified), Dec 2026, plus 11 KB for the first body close-up and 7 KB for the station's. Built module by module: three.js 127 KB, the star catalog 150 KB, the app's own code 33 KB at first load |
-| Other assets loaded | 3 textures + 14 3D models (~14 MB) | Two web fonts up front. Then only on demand: a body's map when it is picked (15 files, about 6 MB in all) and the narration as YOLO mode plays (43 clips, about 8 MB) |
+| Other assets loaded | 3 textures + 14 3D models (~14 MB) | Two web fonts up front. Then only on demand: a body's map when it is picked (18 files, about 16 MB in all, 13 MB of it Earth's under the space station) and the narration as YOLO mode plays (43 clips, about 8 MB) |
 | Responsive | No | Yes |
 | Accessibility | None | Semantic HTML, aria-labels, contrast |

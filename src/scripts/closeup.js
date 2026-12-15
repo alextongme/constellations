@@ -62,7 +62,9 @@ const LOOKS = {
     style: ICE, a: [0.2, 0.35, 0.8], b: [0.36, 0.52, 0.94], clouds: 0.75,
     air: { colour: [0.42, 0.58, 1.0], height: 0.018, tau: 0.1, g: 0.2, soft: 0.08 },
   },
-  Ceres: { style: ROCK, a: [0.2, 0.2, 0.2], b: [0.42, 0.41, 0.4], craters: 0.6 },
+  // Ceres is evenly dark and crowded with craters (Dawn, 2015-18), with
+  // bright salt in Occator crater (faculae).
+  Ceres: { style: ROCK, a: [0.3, 0.3, 0.29], b: [0.37, 0.365, 0.36], craters: 1, faculae: true },
   Pluto: {
     style: ROCK, a: [0.42, 0.24, 0.16], b: [0.9, 0.84, 0.74], craters: 0.25,
     air: { colour: [0.45, 0.62, 1.0], height: 0.03, tau: 0.07, g: 0.65, soft: 0.02 },
@@ -262,11 +264,23 @@ const bodyFragment = /* glsl */ `
     vec3 col;
 
   #if STYLE == ${STAR}
-    // Granules, and sunspots in the two belts where they form.
-    float spots = smoothstep(0.64, 0.7, fbm(p * 4.0 + 17.0)) * smoothstep(0.08, 0.14, abs(p.y)) * (1.0 - smoothstep(0.5, 0.58, abs(p.y)));
-    col = vec3(1.0, 0.84, 0.58) * (0.45 + 0.55 * mu) * (0.86 + 0.28 * fbm(p * 46.0));
-    col = mix(col, vec3(1.0, 0.97, 0.9), 0.5 * mu * mu);
-    col *= 1.0 - 0.85 * spots;
+    // The edge is seen through higher, cooler gas, so it is dimmer and
+    // redder, blue fading most (limb darkening, by the linear law).
+    float m = max(mu, 0.0);
+    col = vec3(1.0, 0.93, 0.8) * (1.0 - vec3(0.45, 0.6, 0.78) * (1.0 - m));
+    // Granules, fading out before they are too small to draw.
+    col *= 1.0 + 0.35 * detail(p, 70.0, px);
+    // Sunspots come in groups, in the two belts either side of the equator:
+    // each a dark core in a paler fringe, with bright faculae round the
+    // group that show best toward the edge.
+    float belt = smoothstep(0.08, 0.14, abs(p.y)) * (1.0 - smoothstep(0.5, 0.58, abs(p.y)));
+    float busy = fbm(p * 3.0 + 17.0); // where the groups are
+    float spot = fbm(p * 12.0 + 5.0) + 0.6 * (busy - 0.62);
+    float region = smoothstep(0.6, 0.66, busy) * belt;
+    float fringe = smoothstep(0.6, 0.63, spot) * region;
+    float core = smoothstep(0.67, 0.7, spot) * region;
+    col += vec3(1.0, 0.9, 0.75) * 0.3 * smoothstep(0.52, 0.62, busy) * belt * (1.0 - m) * (1.0 - m) * (1.0 - fringe);
+    col *= 1.0 - 0.38 * fringe - 0.5 * core;
     gl_FragColor = vec4(col, 1.0);
     return;
   #endif
@@ -324,6 +338,18 @@ const bodyFragment = /* glsl */ `
     // faces; only rims right at the edge still catch the Sun.
     shade *= smoothstep(-0.03 - uSoft, 0.01, e);
     n = normalize(uTurn * (normalize(p - (g - p * dot(g, p))) * invS));
+  #endif
+
+  #ifdef FACULAE
+    // Ceres's bright spots: salt left on the floor of Occator crater (20° N,
+    // 239° E) as brine seeped up and dried, the brightest ground on Ceres.
+    const float oLat = 0.3459;
+    const float oLon = 4.177;
+    vec3 oc = vec3(cos(oLat) * cos(oLon), sin(oLat), -cos(oLat) * sin(oLon));
+    vec3 oEast = normalize(cross(vec3(0.0, 1.0, 0.0), oc));
+    float salt = 1.0 - smoothstep(0.006, 0.016, distance(p, oc));
+    salt = max(salt, 0.7 * (1.0 - smoothstep(0.003, 0.009, distance(p, normalize(oc + oEast * 0.03 + vec3(0.0, 0.012, 0.0))))));
+    col = mix(col, vec3(0.92, 0.92, 0.9), salt);
   #endif
 
     float mu0 = dot(n, uSun);
@@ -396,12 +422,13 @@ const glowVertex = /* glsl */ `
   }
 `;
 
-// The Sun's glow, faked: a soft ring of light just past its edge.
+// The Sun's glow, faked: soft light past its edge, rising from the edge
+// rather than starting bright on it, so the disc keeps a clean, darkened rim.
 const glowFragment = /* glsl */ `
   varying vec2 vUv;
   void main() {
     float r = length(vUv * 2.0 - 1.0) * 4.0; // 1 at the Sun's edge
-    float glow = r < 1.0 ? 0.0 : 0.5 * exp(-2.4 * (r - 1.0)) * (1.0 - smoothstep(3.0, 4.0, r));
+    float glow = 0.32 * smoothstep(1.0, 1.1, r) * exp(-2.0 * (r - 1.0)) * (1.0 - smoothstep(3.0, 4.0, r));
     gl_FragColor = vec4(vec3(1.0, 0.75, 0.45) * glow, 1.0);
   }
 `;
@@ -412,8 +439,8 @@ const glowSourceFragment = /* glsl */ `
   varying vec2 vUv;
   void main() {
     float r = length(vUv * 2.0 - 1.0) * 4.0;
-    float ring = smoothstep(0.94, 1.0, r) * (1.0 - smoothstep(1.0, 1.08, r));
-    gl_FragColor = vec4(vec3(1.0, 0.86, 0.66) * 0.3 * ring, 1.0);
+    float ring = smoothstep(1.0, 1.03, r) * (1.0 - smoothstep(1.03, 1.12, r)); // just outside, so the edge itself stays dark
+    gl_FragColor = vec4(vec3(1.0, 0.86, 0.66) * 0.15 * ring, 1.0);
   }
 `;
 
@@ -772,7 +799,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     const k = b.polar / b.eq;
     const j = (b.eq2 || b.eq) / b.eq;
     return new THREE.ShaderMaterial({
-      defines: { STYLE: look.style, ...(look.spot ? { SPOT: 1 } : {}), ...(look.craters ? { CRATERS: 1 } : {}) },
+      defines: { STYLE: look.style, ...(look.spot ? { SPOT: 1 } : {}), ...(look.craters ? { CRATERS: 1 } : {}), ...(look.faculae ? { FACULAE: 1 } : {}) },
       uniforms: {
         uSun: { value: sunW },
         uSunLocal: { value: sunLocal },

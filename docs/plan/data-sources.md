@@ -88,7 +88,7 @@ All are glTF 2.0 `.glb` with Draco compression (needs three's DRACOLoader); the 
 
 | Layer | TMS, max zoom | Time range |
 |---|---|---|
-| `BlueMarble_NextGeneration`, `BlueMarble_ShadedRelief`, `BlueMarble_ShadedRelief_Bathymetry` | 500m, z7, jpeg | cloud-free; one per month of 2004 |
+| `BlueMarble_NextGeneration`, `BlueMarble_ShadedRelief`, `BlueMarble_ShadedRelief_Bathymetry` | 500m, z7, jpeg | cloud-free; static. **Corrected 2026-12-15:** the layer has no Time dimension, and every date in the address returns the same bytes, so there are no months to pick from. Its own address has no date: `…/default/500m/{z}/{row}/{col}.jpeg` |
 | `VIIRS_NOAA20_` / `VIIRS_NOAA21_CorrectedReflectance_TrueColor` | 250m, z8, jpeg | 2018-01-05 / 2023-02-10 to today |
 | `MODIS_Aqua_…` / `MODIS_Terra_…` / `VIIRS_SNPP_…TrueColor` | 250m, z8 | from 2002-07-03 / 2000-02-24 / 2015-11-24 |
 | `VIIRS_Black_Marble` | 500m, z7, png | yearly, 2012 to 2016 |

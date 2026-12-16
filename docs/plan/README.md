@@ -33,17 +33,13 @@ Sizes: **S** under one session, **M** about one session, **L** several sessions.
 ### Done
 
 - **2026-12-15, Earth under the station, part one** (`a71cd75`). 8k clouds with shadows, Sun glint on water, mountain shading, haze from the real path through the air, maps that load one by one. Oblique views are much better. Straight down is still blurry, which is what step 1 fixes.
-
-### Step 1. Sharp ground: the tile engine, Earth first (L)
-
-**What you see:** look straight down from the station and see coastlines, rivers, reefs and cities' shapes instead of a smear.
-
-- A small tile engine (`src/scripts/tiles.js`, about 300 lines, no dependency): four levels of 4×4 tiles, each level a 2048² texture that wraps round as the station moves, so only the new edge loads. About 21 MB of graphics memory a level, far less than one 8k map.
-- Earth by day: NASA GIBS `BlueMarble_NextGeneration`, 500 m a pixel, the month matching the date shown (so snow comes and goes).
-- Earth by night: GIBS `VIIRS_Black_Marble`, 500 m. This also fixes the blocky city lights on the live site now.
-- The maps shipped today stay as the first frame and the fallback if NASA's server is slow or down.
-- Tested by hand: the tiles load cross-origin; a sample tile over the Bahamas shows real reefs.
-- **Cost:** about 3 MB of tiles when the station opens, then roughly a tile a second. **Risk:** a run-time dependency on NASA's server (Open decision 1).
+- **2026-12-15, Step 1: sharp ground, the tile engine, Earth first.** Look straight down from the station and see coastlines, rivers, reefs and cities' shapes instead of a smear.
+  - The engine is `src/scripts/tiles.js` (about 170 lines, no dependency): four levels of 4×4 tiles, each level a 2048² picture that wraps round as the station moves, so only the new edge loads. About 22 MB of graphics memory a level.
+  - By day: NASA GIBS `BlueMarble_NextGeneration`, 500 m a pixel. By night: `VIIRS_Black_Marble` (2016), 500 m. Each set exists only while its side of Earth is in view.
+  - The shipped maps stay as the first frame and the fallback if NASA's server is slow or down.
+  - **Cost, measured:** 64 tiles, about 2 MB, when the station opens (about 3 seconds), then a row of 4 every half minute or so. The night set is about 21 MB (its tiles are PNG), fetched only if a visit reaches the night side, some 35 minutes in. No frame took longer with the tiles on than off.
+  - **Not as planned:** Blue Marble on GIBS is one picture, not one a month, so the snow does not change with the date (corrected in `data-sources.md`).
+  - **Left for later:** phones go without tiles until they are tested on one (`?tiles` in the address turns them on there). The clouds are still the 5 km map, so they now look soft over sharp ground, and one blocky patch in that map shows over Germany; real clouds are step 8.
 
 ### Step 2. Smooth motion (M)
 
@@ -140,7 +136,7 @@ Each has a lean. Change any of them.
 
 | # | Decision | Lean | Why |
 |---|---|---|---|
-| 1 | May the page fetch tiles from NASA's servers at run time? | **Yes, with the shipped maps as fallback** | It is the only route to sharp close views. The page still works if NASA is down, just softer |
+| 1 | May the page fetch tiles from NASA's servers at run time? | **Decided by Alex, 2026-12-15: yes, with the shipped maps as fallback** | It is the only route to sharp close views. The page still works if NASA is down, just softer |
 | 2 | Upgrade three.js r170 → r187? It changes the lockfile | **Yes, as its own small step before step 4** | Rated safe; needed for parts of step 4 and all of steps 10 and 11 |
 | 3 | Allow new npm dependencies (a ready atmosphere and cloud library needs two)? | **No** | The hand-written model already shipped is close; the library also fixes its own frame of reference, which fights the app's |
 | 4 | Use non-commercial data (DSS2 sky survey, Gaia DR3 direct)? | **No. Share-alike (AT-HYG) yes** | The app already carries a share-alike star file; non-commercial terms sit badly on a portfolio |
@@ -149,4 +145,5 @@ Each has a lean. Change any of them.
 
 ## Log
 
+- **2026-12-15.** Step 1 built: NASA tiles under the station, by day and by night. Alex said yes to open decision 1. Checked in a desktop browser at 1400×900 over the Bahamas, the Nile delta, New York by night, Germany and the edge of night. Not yet tested: a phone, with or without `?tiles`.
 - **2026-12-15.** Plan written. Earth part one shipped (`a71cd75`). Research files added. GIBS tiles tested by hand. Not yet tested: Earth's new maps on a phone.

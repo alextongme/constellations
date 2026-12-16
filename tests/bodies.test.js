@@ -69,8 +69,9 @@ describe('the close-up bodies', () => {
     assert.deepEqual(systemAt('Jupiter', ms).body, [0, 0, 0]);
   });
 
+  // Earth's Moon is left out: it follows the sky's Moon, not a circle.
   it('brings each moon back to its start after one orbit', () => {
-    for (const m of Object.values(MOONS).flat()) {
+    for (const m of Object.values(MOONS).flat().filter((x) => !x.at)) {
       const start = moonAt(m, Date.UTC(2026, 11, 10));
       const later = moonAt(m, Date.UTC(2026, 11, 10) + m.days * 86400000);
       assert.ok(Math.hypot(...start.map((c, k) => c - later[k])) < 1, m.name);

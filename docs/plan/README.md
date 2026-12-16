@@ -40,6 +40,7 @@ Sizes: **S** under one session, **M** about one session, **L** several sessions.
   - **Cost, measured:** 64 tiles, about 2 MB, when the station opens (about 3 seconds), then a row of 4 every half minute or so. The night set is about 21 MB (its tiles are PNG), fetched only if a visit reaches the night side, some 35 minutes in. No frame took longer with the tiles on than off.
   - **Not as planned:** Blue Marble on GIBS is one picture, not one a month, so the snow does not change with the date (corrected in `data-sources.md`).
   - **Left for later:** phones go without tiles until they are tested on one (`?tiles` in the address turns them on there). The clouds are still the 5 km map, so they now look soft over sharp ground, and one blocky patch in that map shows over Germany. Live clouds were dropped by the audit (see step 8), so this stays until a better cloud map is found.
+- **2026-12-15, Step 2a: three motion glitches** (`a3ac0dc`). Audit findings 1, 2 and 3: the flight out of a close-up lands on the body, a pick or button pressed during the flight out is kept and runs on landing, and the sky's lines and labels fade instead of snapping when a dive turns round. The dead Back button it left behind is fixed too (`9ca45bd`). Details and what was not tested are in the Log.
 
 ### Build order
 
@@ -47,22 +48,14 @@ Set by the audit of 2026-12-15 (see the Log). Step numbers are kept from the fir
 
 | Order | Step | Size | Why here |
 |---|---|---|---|
-| 1 | 2a. Three motion glitches | S | The only step that fixes something wrong. Needs no outside server |
-| 2 | 5a. The real Milky Way | S to M | It is every visitor's first screen |
-| 3 | Phone test | S | Tiles and bloom are switched off on touch screens and have never been tried on one |
-| 4 | 2b. The hitch when a dive starts | M | Every later step adds to it |
-| 5 | 3. Tiles for Mars, Mercury and the Moon | L | The engine has to be widened first |
-| 6 | 4. Stars as light | M | |
-| 7 | 8. The aurora | S | |
-| 8 | 6. Real relief on the Moon and Mars | M | |
+| 1 | 5a. The real Milky Way | S to M | It is every visitor's first screen |
+| 2 | Phone test | S | Tiles and bloom are switched off on touch screens and have never been tried on one |
+| 3 | 2b. The hitch when a dive starts | M | Every later step adds to it |
+| 4 | 3. Tiles for Mars, Mercury and the Moon | L | The engine has to be widened first |
+| 5 | 4. Stars as light | M | |
+| 6 | 8. The aurora | S | |
+| 7 | 6. Real relief on the Moon and Mars | M | |
 | after | 5b, 5c, 7, 9, 12 | | Pick any |
-
-### Step 2a. Three motion glitches (S)
-
-**What you see:** no camera landing in the wrong place, no button showing a state the view is not in, no snapping labels.
-
-- Audit findings 1, 2 and 3. Exact fixes are in `animation-audit.md`.
-- The audit was written at `8406c83`. Three commits have touched those files since, and none of the fixes are in as of `8070d0f`. Find the code by name, and check each finding against the code before fixing it.
 
 ### Phone test (S)
 

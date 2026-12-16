@@ -5,7 +5,7 @@ import {
   EQ_TO_GAL, MAG, ABSMAG, CI, NO_DIST, SPACE_SCALE,
   equatorialToScene, starColor, starPositions, unitFromRaDec, SKY_RADIUS,
 } from './sky.js';
-import { DWARF_PLANETS, PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn, sunOn } from './planets.js';
+import { DWARF_PLANETS, PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn, seenFrom, sunOn } from './planets.js';
 import { IN_MS, OUT_MS } from './bodies.js';
 import { STATION } from './station-data.js';
 import { createVisitors } from './visitors.js';
@@ -833,7 +833,10 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     const from3d = mode === '3d';
     mode = 'sky';
     if (onBody) onBody(name);
-    const at = name === STATION ? station.aim(time) : bodyLabels[name].at;
+    // Earth is nowhere in its own sky: turn the way its view starts from.
+    const at = name === STATION ? station.aim(time)
+      : name === 'Earth' ? toVec3(equatorialToScene(seenFrom('Earth', new Date(time)).earth)).negate()
+        : bodyLabels[name].at;
     const dist = from3d ? SKY_DIST.start : THREE.MathUtils.clamp(currentState().dist, SKY_DIST.min, SKY_DIST.max);
     animateTo({ target: new THREE.Vector3(), dir: at.clone().normalize().negate(), dist, mix: 0, fov: skyFov(dist) }, from3d ? MODE_MS : TURN_MS, () => {
       mode = 'close';

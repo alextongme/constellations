@@ -4,6 +4,8 @@ import { equatorialToScene } from './sky.js';
 import { SUN_RADIUS_KM, seenFrom } from './planets.js';
 import { BODIES, IN_MS, MAPS, MOONS, OUT_MS, RING_SPAN_KM, axes, daysFromJ2000, speedUp, systemAt } from './bodies.js';
 import { closeFade } from './close-fade.js';
+import { EARTH_SHELL, LEVELS, earthFragment, earthMaps, earthVertex } from './earth.js';
+import { createTileMask } from './tiles.js';
 
 // The close-up: one body at the middle of its own small scene, drawn over
 // the sky. Lengths are in the body's equator radius. The camera arrives from
@@ -27,7 +29,8 @@ const STAR = 0, ROCK = 1, CLOUD = 2, MARS = 3, BANDS = 4, ICE = 5;
 // The surfaces as drawn: colours and patterns in the style of each body, so
 // its spin shows. Shape, tilt, spin and light are real. A body that has a
 // photographed map (MAPS in bodies.js) wears this only until the map loads,
-// or if it never does; its air is drawn either way.
+// or if it never does; its air is drawn either way. Earth is not here: it
+// wears the maps and the air it has under the space station (earth.js).
 // craters: the chance that each cell of the crater grid holds one, 0 to 1.
 // rays: how many young craters throw out bright rays. smooth: how much the
 // dark lowlands (seas of lava on the Moon) have fewer craters.
@@ -78,7 +81,7 @@ const MOON_COLOURS = {
   Phobos: [0.36, 0.33, 0.3], Deimos: [0.48, 0.44, 0.4], Titan: [0.86, 0.62, 0.32], Triton: [0.86, 0.8, 0.78],
   Io: [0.9, 0.8, 0.42], Europa: [0.86, 0.8, 0.7], Ganymede: [0.6, 0.56, 0.5], Callisto: [0.42, 0.38, 0.33],
   Ariel: [0.72, 0.71, 0.7], Umbriel: [0.42, 0.41, 0.4], Titania: [0.62, 0.6, 0.58], Oberon: [0.56, 0.52, 0.5],
-  Charon: [0.62, 0.6, 0.58],
+  Charon: [0.62, 0.6, 0.58], Moon: [0.5, 0.5, 0.5],
 };
 // Small moons are cratered too, lightly, except the young surfaces: Io's
 // volcanoes, Europa's ice, Titan under its haze, and Triton.
@@ -710,6 +713,31 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   const shadowers = Array.from({ length: 4 }, () => new THREE.Vector4());
   const noMoons = Array.from({ length: 4 }, () => new THREE.Vector4());
 
+  // Earth as it is drawn under the space station, without the tiles: the
+  // maps are the page's one copy (earth.js), so they outlast a visit.
+  const toEarth = new THREE.Matrix3(); // a direction in the scene to one fixed to the ground
+  let earthSkin = null;
+  function earthMaterial(defines) {
+    if (!earthSkin) {
+      const { maps, blank } = earthMaps(renderer);
+      earthSkin = {
+        ...maps,
+        uCentre: { value: planetAt },
+        uRadius: { value: 1 },
+        uSun: { value: sunW },
+        uToEarth: { value: toEarth },
+        uUnder: { value: new THREE.Vector2() },
+        tTileMask: { value: createTileMask(LEVELS.length) },
+        tDayTiles: { value: LEVELS.map(() => blank) },
+        tNightTiles: { value: LEVELS.map(() => blank) },
+      };
+    }
+    return new THREE.ShaderMaterial({
+      ...(defines ? { defines } : { transparent: true, premultipliedAlpha: true }),
+      uniforms: earthSkin, vertexShader: earthVertex, fragmentShader: earthFragment, userData: { kept: true },
+    });
+  }
+
   // The photographs of a body and of its moons, fetched when it is first
   // wanted: { map, relief, rings, Charon }, each a texture, or null if it
   // would not load. Whatever is missing stays drawn.
@@ -832,18 +860,29 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     object.add(copy);
   }
 
-  function build(name) {
+  // ms: the time the visit starts, where the moons' paths are drawn from.
+  function build(name, ms) {
     const b = BODIES[name];
-    const look = LOOKS[name];
+    const look = LOOKS[name] || {};
     const k = b.polar / b.eq;
     const j = (b.eq2 || b.eq) / b.eq;
     const black = new THREE.MeshBasicMaterial({ color: 0x000000, side: THREE.DoubleSide });
-    const mesh = new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), sphereMaterial(name, look, b));
+    const earth = name === 'Earth';
+    // Earth's shader works out its own round edge and its air on a ball a
+    // little bigger than it, and takes Earth as round: it is squashed by a
+    // third of one percent, too little to see.
+    const mesh = earth
+      ? new THREE.Mesh(new THREE.SphereGeometry(EARTH_SHELL, 128, 64), earthMaterial())
+      : new THREE.Mesh(new THREE.SphereGeometry(1, 128, 64), sphereMaterial(name, look, b));
     // x is the prime meridian, y the pole, z the other way along the
     // equator: Haumea's long axis lies along x.
-    mesh.scale.set(1, k, j);
+    if (!earth) mesh.scale.set(1, k, j);
     scene.add(mesh);
-    if (name !== 'Sun') blocker(mesh, black);
+    if (earth) {
+      const copy = new THREE.Mesh(mesh.geometry, earthMaterial({ BLACK: 1 }));
+      copy.layers.set(1);
+      mesh.add(copy);
+    } else if (name !== 'Sun') blocker(mesh, black);
     const extras = [];
 
     if (look.air) {
@@ -917,7 +956,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     // Charon share, drawn as faint lines.
     const turn = (m, pick) => {
       const points = [];
-      for (let s = 0; s <= 256; s++) points.push(toScene(pick(systemAt(name, (s / 256) * m.days * 86400000 + Date.UTC(2026, 11, 10)))).divideScalar(b.eq));
+      for (let s = 0; s <= 256; s++) points.push(toScene(pick(systemAt(name, (s / 256) * m.days * 86400000 + ms))).divideScalar(b.eq));
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints(points), new THREE.LineBasicMaterial({
         color: 0xece8df, transparent: true, opacity: 0.16, depthWrite: false,
       }));
@@ -968,7 +1007,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       o.traverse((c) => {
         if (c.geometry) c.geometry.dispose();
         if (!c.material) return;
-        for (const u of Object.values(c.material.uniforms || {})) if (u.value && u.value.isTexture) u.value.dispose();
+        if (!c.material.userData.kept) for (const u of Object.values(c.material.uniforms || {})) if (u.value && u.value.isTexture) u.value.dispose();
         c.material.dispose();
       });
       o.removeFromParent();
@@ -982,7 +1021,8 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   // The distance at which the body looks the size it does in the sky view: its
   // true size, or a dot a few pixels across if that is smaller.
   function skyDistance(ms, fov, height) {
-    const truly = body.R / seenFrom(body.name, new Date(ms)).km;
+    const { km } = seenFrom(body.name, new Date(ms));
+    const truly = km ? body.R / km : 0; // Earth, no distance from itself, starts as a dot
     const dot = (2.5 / height) * fov * RAD;
     return 1 / Math.tan(Math.max(truly, dot));
   }
@@ -1013,7 +1053,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   // Fly in from where the body sits in the sky, on Earth's side of it.
   function open(name, skyMs, fov, height) {
     dispose();
-    body = build(name);
+    body = build(name, skyMs);
     const made = body;
     pictures(name).then((pics) => {
       if (body === made) dress(made, pics);
@@ -1120,6 +1160,10 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     planetAt.copy(body.mesh.position);
     sunLocal.copy(sunW).applyQuaternion(turnBack.copy(body.mesh.quaternion).invert());
     turn.setFromMatrix4(basis);
+    if (body.name === 'Earth') {
+      const x = toScene(ax.x), y = toScene(ax.y), z = toScene(ax.z); // through Greenwich, 90° east, north
+      toEarth.set(x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z);
+    }
     sunP.copy(sunLocal).multiply(body.invS).normalize();
     // The clock runs fast, so the Sun goes round the body as it turns (round
     // Venus, once in 22 seconds). In YOLO mode the camera goes with it.
@@ -1183,7 +1227,10 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       controls.autoRotate = on;
     },
     // Start fetching a body's photographs before the flight to it.
-    preload(name) { pictures(name); },
+    preload(name) {
+      pictures(name);
+      if (name === 'Earth') earthMaps(renderer).preload();
+    },
     // Keep to the day side of each body (YOLO mode).
     set sunlit(on) { sunlit = on; },
     get name() { return body ? body.name : null; },

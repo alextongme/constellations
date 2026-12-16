@@ -63,6 +63,14 @@ Imagery Browse Services (GIBS), part of NASA's Earth Science Data and
 Information System (ESDIS). NASA imagery is free to use
 (https://www.earthdata.nasa.gov/engage/open-data-services-software-policies/data-use-guidance).
 
+## The aurora under the space station: NOAA SWPC
+
+Not in this repository: `src/scripts/aurora-worker.js` fetches
+`https://services.swpc.noaa.gov/json/ovation_aurora_latest.json` while the
+station's close-up is open, every five minutes at most. The OVATION aurora
+forecast, NOAA Space Weather Prediction Center. Work of the US Government,
+public domain.
+
 ## Constellation lines and labels: d3-celestial
 
 By Olaf Frohn, https://github.com/ofrohn/d3-celestial (`data/constellations.json`,

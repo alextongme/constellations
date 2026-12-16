@@ -40,6 +40,7 @@ Sizes: **S** under one session, **M** about one session, **L** several sessions.
   - **Cost, measured:** 64 tiles, about 2 MB, when the station opens (about 3 seconds), then a row of 4 every half minute or so. The night set is about 21 MB (its tiles are PNG), fetched only if a visit reaches the night side, some 35 minutes in. No frame took longer with the tiles on than off.
   - **Not as planned:** Blue Marble on GIBS is one picture, not one a month, so the snow does not change with the date (corrected in `data-sources.md`).
   - **Left for later:** phones go without tiles until they are tested on one (`?tiles` in the address turns them on there). The clouds are still the 5 km map, so they now look soft over sharp ground, and one blocky patch in that map shows over Germany. Live clouds were dropped by the audit (see step 8), so this stays until a better cloud map is found.
+- **2026-12-16, Step 5a: the real Milky Way.** NASA's Gaia-based map replaces the drawn band, with the Large and Small Magellanic Clouds in their places. Six 1024² WebP faces, about 1.9 MB in all, built by `scripts/build-milkyway.mjs`; the drawn band shows until they load and fades out over 1.5 s. **Not as planned:** the Andromeda galaxy is not in NASA's map (its spot is as dark as the sky around it), so it waits for step 5c.
 - **2026-12-15, Step 2a: three motion glitches** (`a3ac0dc`). Audit findings 1, 2 and 3: the flight out of a close-up lands on the body, a pick or button pressed during the flight out is kept and runs on landing, and the sky's lines and labels fade instead of snapping when a dive turns round. The dead Back button it left behind is fixed too (`9ca45bd`). Details and what was not tested are in the Log.
 
 ### Build order
@@ -48,7 +49,7 @@ Set by the audit of 2026-12-15 (see the Log). Step numbers are kept from the fir
 
 | Order | Step | Size | Why here |
 |---|---|---|---|
-| 1 | 5a. The real Milky Way | S to M | It is every visitor's first screen |
+| ~~1~~ | ~~5a. The real Milky Way~~ | S to M | Done 2026-12-16 |
 | 2 | Phone test | S | Tiles and bloom are switched off on touch screens and have never been tried on one |
 | 3 | 2b. The hitch when a dive starts | M | Every later step adds to it |
 | 4 | 3. Tiles for Mars, Mercury and the Moon | L | The engine has to be widened first |
@@ -98,7 +99,7 @@ Set by the audit of 2026-12-15 (see the Log). Step numbers are kept from the fir
 
 ### Step 5a. The real Milky Way (S to M)
 
-**What you see:** the Milky Way as measured, with the Magellanic Clouds and Andromeda, in place of the drawn band.
+**What you see:** the Milky Way as measured, with the Magellanic Clouds, in place of the drawn band. (Andromeda was promised here, but it is not in the map: see Done.)
 
 - NASA SVS Deep Star Maps `milkyway_2020_4k.exr` (Gaia-based, bright stars already removed so it layers under the app's own stars), baked to a cube map of six 1024² faces. Cheaper to draw than the band it replaces.
 - **Reading the file is solved:** three's own `EXRLoader` reads it in a Node build script (tested: 4096×2048, linear values, about a second), so no new dependency. Do not use `sips`: it flattens the file to 8 bits.
@@ -194,6 +195,7 @@ Each has a lean. Change any of them.
 
 ## Log
 
+- **2026-12-16.** Step 5a built: NASA SVS Deep Star Maps `milkyway_2020_4k.exr` baked by `scripts/build-milkyway.mjs` (three's `EXRLoader`, no new dependency) into a cube map of six 1024² faces, saved as WebP at quality 92 with `cwebp`, 0.29 to 0.34 MB each. The shader looks the map up by direction and cross-fades from the drawn band once it loads; if it never loads the band stays. Orientation checked against the data before any shader: the Large Magellanic Cloud lands on the Dorado and Mensa border, the Small one in Tucana, the brightest patch (the Sagittarius star cloud) beside the galactic centre, and the Great Rift runs through Cygnus. The assistant's calls, open to Alex: brightness 2.2 times the map's values (1.5 left Cygnus faint against the old band), the 1.5 s fade, WebP quality 92 (PNG was 12 MB), and the sRGB curve on the 8-bit faces. Found: the Andromeda galaxy is not in the map; nothing was drawn in its place. Checked in a desktop browser at 1400×900: the opening view, Sagittarius, Cygnus, Dorado, Andromeda, 3D, the Moon's close-up, with no page errors; `npm test` and `npm run build` pass. Not tested: a phone, Safari, Firefox.
 - **2026-12-16.** The roadster taken out of YOLO mode's passing craft (Alex's call), leaving the probe and the capsule; its tumble went with it, as nothing else used it. Checked: `npm test`, `npm run build`, and two flights in a desktop browser at 1400×900 with no page errors. Not tested: a phone, Safari, Firefox.
 - **2026-12-16.** UFO shapes taken out of YOLO mode's passing craft, outside the numbered steps (Alex's call); the three spacecraft stay and are easier to notice (Alex: "can u make the spacecraft more noticeable then?"). The assistant's calls, open to Alex: sizes roadster 48 px, probe 52, capsule 40 (were 18, 24, 20); all at 95% opacity (were 55 to 60%); a brighter red on the roadster; a flight every 15 to 30 s (was 35 to 60); the first 22 to 28 s after YOLO starts, so it comes after the title card (gone at about 19 s). README row, REVAMP line and a new "Is this real?" line updated. In a close-up the craft still pass behind the body, as before. Checked in a desktop browser at 1400×900: all three craft seen crossing, first flight at 26 s, no page errors; `npm test` and `npm run build` pass. Not tested: a phone, Safari, Firefox.
 - **2026-12-15.** Earth added as a body, outside the numbered steps (Alex: its absence "makes no sense"). It is in the list after Venus and in YOLO mode as stop 5 of 21, between Venus and the Moon. It reuses the station's shader and maps through `earth.js` (one copy for the page) without the tiles, so at its closest it blurs like the other bodies until step 3. Its Moon is the sky's own (`moonOn`). The assistant's calls, open to Alex: the view starts 40° west of the Sun; no tiles; the clips are `04b-earth-title` and `04b-earth-fact`, so nothing recorded is renumbered. Not recorded yet: those two clips (the card shows its words until they are), and a new `00-intro-2`, which says "Ten worlds" over a title card that now counts eleven. Checked in a desktop browser at 1400×900: pick Earth, drag, zoom out to the Moon and back, Back to the sky, the YOLO stop with no clips (it moves on to the Moon by itself), and the station against `master` in three matching views (same picture, same 72 tiles). No page errors. Not tested: a phone, Safari, Firefox, a production build served under its real path (where a missing clip is a 404, not the dev server's stand-in page).

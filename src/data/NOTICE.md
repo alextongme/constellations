@@ -39,6 +39,22 @@ clouds, water and tilt each saved in grey).
   https://science.nasa.gov/photojournal/global-map-of-plutos-moon-charon/.
   Public domain.
 
+## Earth close under the space station: NASA GIBS
+
+Not in this repository: `src/scripts/station.js` fetches these as 512-pixel
+tiles while the station's close-up is open, from
+`https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/`.
+
+- **By day:** `BlueMarble_NextGeneration`, Blue Marble (MODIS), NASA Earth
+  Observatory. One cloud-free picture, 500 m a pixel.
+- **By night:** `VIIRS_Black_Marble` for 2016, Black Marble (VIIRS, Suomi
+  NPP), NASA Earth Observatory. 500 m a pixel.
+
+We acknowledge the use of imagery provided by services from NASA's Global
+Imagery Browse Services (GIBS), part of NASA's Earth Science Data and
+Information System (ESDIS). NASA imagery is free to use
+(https://www.earthdata.nasa.gov/engage/open-data-services-software-policies/data-use-guidance).
+
 ## Constellation lines and labels: d3-celestial
 
 By Olaf Frohn, https://github.com/ofrohn/d3-celestial (`data/constellations.json`,

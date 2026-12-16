@@ -4,6 +4,7 @@ import { equatorialToScene } from './sky.js';
 import { sunOn } from './planets.js';
 import { EARTH_KM, STATION_KM, earthTurn, stationAt, stationOrbit } from './station-data.js';
 import { IN_MS, OUT_MS } from './bodies.js';
+import { SIDE, createTileMask, createTiles, tilesAround } from './tiles.js';
 
 // The space station's close-up: the station with Earth below, drawn over the
 // sky like the bodies' close-ups (closeup.js), and opened and left the same
@@ -35,13 +36,36 @@ const earthVertex = /* glsl */ `
   }
 `;
 
-// The ground is NASA's maps as far as they go (a pixel of them is 5 km), and
-// below that it is modelled: grain in the land and the clouds' edges that
+// NASA's maps of the ground under the station, fetched as tiles (tiles.js):
+// the land and sea by day (Blue Marble, cloud-free) and the lights by night
+// (Black Marble, 2016), four levels of each, the sharpest 500 m a pixel.
+const LEVELS = [4, 5, 6, 7];
+const GIBS = 'https://gibs.earthdata.nasa.gov/wmts/epsg4326/best';
+const dayTile = (z, row, col) => `${GIBS}/BlueMarble_NextGeneration/default/500m/${z}/${row}/${col}.jpeg`;
+const nightTile = (z, row, col) => `${GIBS}/VIIRS_Black_Marble/default/2016-01-01/500m/${z}/${row}/${col}.png`;
+// The tiles laid over a map's colour, coarsest first: name is the colour,
+// set the tiles' channel in the mask.
+const tiled = (name, sampler, set) => LEVELS.map((z, i) => {
+  const around = tilesAround(z);
+  const scale = (around / SIDE).toFixed(1);
+  return `
+        w = tileShare(uv, vec2(${around.toFixed(1)}, ${(around / 2).toFixed(1)}), ${i * SIDE}, ${set});
+        if (w > 0.0) ${name} = mix(${name}, textureGrad(${sampler}[${i}], tuv * ${scale}, tdx * ${scale}, tdy * ${scale}).rgb, w);${i > 0 && set === 0 ? `
+        sharp = max(sharp, w);` : ''}`;
+}).join('');
+
+// The ground is the maps as far as they go: the shipped ones (a pixel of
+// them is 5 km) and, over them near the point below, NASA's tiles. Below the
+// shipped maps it is modelled: grain in the land and the clouds' edges that
 // keeps coming as the view closes in, fading out before it is smaller than a
-// pixel or two so it never shimmers.
+// pixel or two so it never shimmers. The land's grain gives way to the tiles.
 const earthFragment = /* glsl */ `
   uniform sampler2D tDay;
   uniform sampler2D tNight;
+  uniform sampler2D tDayTiles[${LEVELS.length}];
+  uniform sampler2D tNightTiles[${LEVELS.length}];
+  uniform sampler2D tTileMask;
+  uniform vec2 uUnder;     // the point under the station, on the maps
   uniform sampler2D tClouds;
   uniform sampler2D tWater;      // 1 on water
   uniform sampler2D tTiltEast;   // how far the ground leans east, and south:
@@ -113,6 +137,19 @@ const earthFragment = /* glsl */ `
     return v * 1.6;
   }
 
+  // How much of one level of tiles shows here: all of it near the point under
+  // the station, none past the edge of what is loaded there, and none where a
+  // tile has not arrived. across: its tiles round the world and pole to pole.
+  float tileShare(vec2 uv, vec2 across, int row, int set) {
+    vec2 d = uv - uUnder;
+    d.x -= floor(d.x + 0.5);
+    d = abs(d) * across;
+    float near = 1.0 - smoothstep(0.95, 1.3, max(d.x, d.y));
+    if (near <= 0.0) return 0.0;
+    ivec2 slot = ivec2(mod(floor(vec2(uv.x, 1.0 - uv.y) * across), ${SIDE}.0));
+    return near * texelFetch(tTileMask, ivec2(slot.x, slot.y + row), 0)[set];
+  }
+
   void main() {
     // In Earth radii, about Earth's centre.
     vec3 ro = (cameraPosition - uCentre) / ${R.toFixed(1)};
@@ -138,6 +175,11 @@ const earthFragment = /* glsl */ `
     vec2 dy = dFdy(uv);
     dx.x -= floor(dx.x + 0.5); // no jump where the map's two ends meet
     dy.x -= floor(dy.x + 0.5);
+    // The same for a picture of tiles: four of them a side, the first row at the top.
+    vec2 tuv = vec2(uv.x, 0.5 - 0.5 * uv.y);
+    vec2 tdx = vec2(dx.x, -0.5 * dx.y);
+    vec2 tdy = vec2(dy.x, -0.5 * dy.y);
+    float w;
     // Air scatters least at right angles to the Sun's light (Rayleigh).
     float toSun = dot(rd, uSun);
     vec3 airLit = vec3(0.2 * (1.0 + toSun * toSun));
@@ -156,6 +198,8 @@ const earthFragment = /* glsl */ `
         float water = smoothstep(0.3, 0.7, textureGrad(tWater, uv, dx, dy).r);
         float land = 1.0 - water;
         vec3 day = textureGrad(tDay, uv, dx, dy).rgb;
+        float sharp = 0.0; // how far the tiles have taken over from the map
+${tiled('day', 'tDayTiles', 0)}
 
         // The land: mountains from the map of its tilt, and finer ground,
         // rougher where the map is, from the grain.
@@ -165,7 +209,7 @@ const earthFragment = /* glsl */ `
         vec3 fine = g.yzw - e * dot(g.yzw, e);
         vec3 ne = normalize(e + land * (RELIEF * (tilt.x * east - tilt.y * north) - (0.015 + 0.12 * rough) * fine));
         float muR = dot(ne, sunE);
-        day *= 1.0 + land * (0.12 + 0.2 * rough) * g.x;
+        day *= 1.0 + land * (0.12 + 0.2 * rough) * g.x * (1.0 - sharp);
 
         // The clouds: toward the Sun along the ground, in the map's
         // coordinates, to find the cloud that shades this spot and whether
@@ -195,7 +239,11 @@ const earthFragment = /* glsl */ `
 
         colour = mix(colour, vec3(0.94) * puff * sun * up * max(mu, 0.0), cover);
       }
-      if (night > 0.0) colour += textureGrad(tNight, uv, dx, dy).rgb * night * (1.0 - 0.85 * cover) * 0.7;
+      if (night > 0.0) {
+        vec3 lights = textureGrad(tNight, uv, dx, dy).rgb;
+${tiled('lights', 'tNightTiles', 1)}
+        colour += lights * night * (1.0 - 0.85 * cover) * 0.7;
+      }
 
       // The air between the eye and the ground: it dims what is behind it
       // and adds its own light, most toward the edge, where there is most.
@@ -597,11 +645,43 @@ export function createStation(renderer, reduceMotion) {
     tTiltEast: ['earth-tilt-east.webp', false, [128, 128, 128]],
     tTiltSouth: ['earth-tilt-south.webp', false, [128, 128, 128]],
   };
+  // The tiles: a set by day and a set by night, each there only while its
+  // side of Earth is in view, with a blank standing in for a set that is not.
+  const blank = flat(0, 0, 0, true);
+  const tileMask = createTileMask(LEVELS.length);
+  const under = new THREE.Vector2(); // the point under the station, on the maps
+  const tileSets = { tDayTiles: null, tNightTiles: null };
   const earthUniforms = {
     uCentre: { value: new THREE.Vector3() },
     uSun: { value: sun },
     uToEarth: { value: toEarth },
+    uUnder: { value: under },
+    tTileMask: { value: tileMask },
+    tDayTiles: { value: LEVELS.map(() => blank) },
+    tNightTiles: { value: LEVELS.map(() => blank) },
   };
+  // Phones, with less memory to spare, go without them (?tiles tries them).
+  const tilesOn = window.matchMedia('(pointer: fine)').matches || new URLSearchParams(window.location.search).has('tiles');
+  function tileSet(uniform, on, url) {
+    if (!!tileSets[uniform] === on) return;
+    if (on) {
+      tileSets[uniform] = createTiles(renderer, { levels: LEVELS, url, mask: tileMask, channel: uniform === 'tDayTiles' ? 0 : 1 });
+      earthUniforms[uniform].value = tileSets[uniform].textures;
+    } else {
+      tileSets[uniform].dispose();
+      tileSets[uniform] = null;
+      earthUniforms[uniform].value = LEVELS.map(() => blank);
+    }
+  }
+  // Each set comes and goes a little past the edge of night, so it is ready
+  // before its side is seen: the ground in view reaches 20° from the point below.
+  function tiles(now) {
+    const height = up.dot(sun); // the Sun's, at the point below
+    const { tDayTiles: day, tNightTiles: night } = tileSets;
+    tileSet('tDayTiles', tilesOn && height > (day ? -0.4 : -0.3), dayTile);
+    tileSet('tNightTiles', tilesOn && height < (night ? 0.35 : 0.25), nightTile);
+    for (const set of Object.values(tileSets)) if (set) set.update(under.x, under.y, now);
+  }
   for (const [uniform, [, colour, stand]] of Object.entries(MAPS)) earthUniforms[uniform] = { value: flat(...stand, colour) };
   let loading = null;
   function preload() {
@@ -654,6 +734,8 @@ export function createStation(renderer, reduceMotion) {
   function dispose() {
     if (!built) return;
     // The station's materials are kept for the next visit (materials()).
+    tileSet('tDayTiles', false);
+    tileSet('tNightTiles', false);
     for (const o of [built.station, built.earth]) {
       o.traverse((c) => {
         if (c.isInstancedMesh) c.dispose();
@@ -683,6 +765,8 @@ export function createStation(renderer, reduceMotion) {
     const g = earthTurn(ms);
     const c = Math.cos(g), s = Math.sin(g);
     toEarth.set(c, s, 0, -s, c, 0, 0, 0, 1).multiply(new THREE.Matrix3().set(1, 0, 0, 0, 0, -1, 0, 1, 0));
+    v.copy(up).applyMatrix3(toEarth);
+    under.set(0.5 + Math.atan2(v.y, v.x) / (2 * Math.PI), 0.5 + Math.asin(THREE.MathUtils.clamp(v.z, -1, 1)) / Math.PI);
 
     // In Earth's shadow the Sun goes out.
     const p = v.copy(up).multiplyScalar(R + H);
@@ -805,6 +889,7 @@ export function createStation(renderer, reduceMotion) {
     const dt = lastUpdate ? Math.min(0.1, (now - lastUpdate) / 1000) : 0;
     lastUpdate = now;
     place(nowMs());
+    tiles(now);
     renderer.shadowMap.needsUpdate = true;
     if (move) stepFlight(now);
     else if (phase === 'on') {

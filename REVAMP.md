@@ -84,6 +84,8 @@ src/
                        loaded the first time a body is picked
     station.js       — The space station's close-up: its own scene, in metres, with Earth below;
                        loaded the first time the station is picked
+    tiles.js         — Sharp ground for a close-up: fetches a map's tiles round the point in view
+                       (NASA GIBS for Earth) into pictures that wrap round as the view moves
     visitors.js      — The faint craft that cross the sky in YOLO mode
     bloom.js         — The glow around bright things, drawn over the finished frame
     frames.js        — A frame loop that keeps running when the tab is hidden
@@ -177,7 +179,7 @@ The 2020 3D models, textures, custom font and GIFs were deleted. Images came bac
 | Lines of commented-out code | ~200 | 0 |
 | Build toolchain | Webpack 4 + Babel + node-sass + PostCSS | Vite |
 | Deployment | Manual build + commit dist/ | Auto CI/CD on push |
-| Bundle size (JS, gzipped) | ~130KB (unoptimized) | 311 KB at first load (977 KB minified), Dec 2026, plus 11 KB for the first body close-up and 7 KB for the station's. Built module by module: three.js 127 KB, the star catalog 150 KB, the app's own code 33 KB at first load |
-| Other assets loaded | 3 textures + 14 3D models (~14 MB) | Two web fonts up front. Then only on demand: a body's map when it is picked (18 files, about 16 MB in all, 13 MB of it Earth's under the space station) and the narration as YOLO mode plays (43 clips, about 8 MB) |
+| Bundle size (JS, gzipped) | ~130KB (unoptimized) | 311 KB at first load (977 KB minified), Dec 2026, plus 11 KB for the first body close-up and 11 KB for the station's. Built module by module: three.js 127 KB, the star catalog 150 KB, the app's own code 33 KB at first load |
+| Other assets loaded | 3 textures + 14 3D models (~14 MB) | Two web fonts up front. Then only on demand: a body's map when it is picked (18 files, about 16 MB in all, 13 MB of it Earth's under the space station), NASA's tiles of the ground under the station as it flies (about 2 MB when it opens; not on phones) and the narration as YOLO mode plays (43 clips, about 8 MB) |
 | Responsive | No | Yes |
 | Accessibility | None | Semantic HTML, aria-labels, contrast |

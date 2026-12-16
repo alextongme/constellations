@@ -11,6 +11,7 @@ import { STATION } from './station-data.js';
 import { createVisitors } from './visitors.js';
 import { createBloom } from './bloom.js';
 import { everyFrame } from './frames.js';
+import { finish, toLinear } from './finish.js';
 
 // In the sky view the camera sits beside the Sun and its distance from it is
 // the zoom: closer means a narrower field of view. The stars are 1000 units
@@ -28,6 +29,12 @@ const TURN_MS = 1200;
 const DAY_MS = 86400000;
 const TRAIL_DAYS = 90; // each planet's trail: where it was over this many days
 const TRAIL_STEPS = 60;
+// The sky's exposure, the way an eye or a camera adapts: when a lit body fills
+// the view, the stars and the Milky Way behind it dim, down to the floor once
+// FULL of the view is lit ground. The Sun's disc counts SUN times as much. Eyes
+// adjust to brightness in about a second and to the dark more slowly; these
+// are the time constants of each, in seconds, sped up from the eye's.
+const EXPOSURE = { floor: 0.35, full: 0.6, sun: 3, down: 0.4, up: 1.6 };
 const MOON_MIN_PX = 10; // the Moon's true width is about 7px fully zoomed out
 const SUN_MIN_PX = 12;
 
@@ -65,18 +72,55 @@ const starCommon = /* glsl */ `
   }
 `;
 
+// Each star is its true brightness spread by the eye's own blur (a point-spread
+// shape): a tight core holding its light, and a faint wide wing that falls as
+// the cube of the distance, as the light a lens or an eye scatters does. A
+// star's light is the same whatever the screen, so a faint star is a small
+// soft dot that no longer flickers as it drifts across the pixels, and a
+// bright one burns white at its core, its colour showing in the wing.
+// Lengths are in CSS pixels, grown with the zoom.
+const PSF = {
+  core: 0.35,     // the core's spread (a Gaussian's sigma), or more on a 1x screen (psfCore)
+  wingShare: 0.5, // the share of a star's light in the wing
+  wingR: 1.2,     // the wing's width
+  faint: 0.0015,  // light too faint to show: where a dot is cut off
+  minR: 1.5,      // a dot's radius, at least
+  maxR: 22,       // and at most
+  flux: 0.15,     // all the light of a star of magnitude 6.5, the faintest kept
+  space: 0.4,     // the exposure in 3D, against the 4 magnitudes longer it is lengthened by (magnitude)
+};
+// The wing's height for each unit of a star's light: this wing holds 2 pi
+// wingR^2 times its height.
+const WING = PSF.wingShare / (2 * Math.PI * PSF.wingR ** 2);
+// The core never narrower than 0.6 of a screen pixel, or it falls between
+// them and flickers.
+const psfCore = (pixelRatio) => Math.max(PSF.core, 0.6 / pixelRatio);
+const glslFloat = (x) => x.toPrecision(6);
+
 const starVertex = /* glsl */ `
   ${starCommon}
-  varying vec3 vColor;
-  varying float vAlpha;
+  ${toLinear}
+  uniform float uExposure;
+  uniform float uCore;
+  varying vec3 vLight;    // the star's light, by colour
+  varying float vRadius;  // the dot's radius
 
   void main() {
     vec3 pos = mix(aSky, aSpace, uMix);
     vec4 mv = modelViewMatrix * vec4(pos, 1.0);
-    float m = magnitude(mv);
-    gl_PointSize = pointSize(m) * uPixelRatio;
-    vAlpha = clamp(0.35 + 0.65 * pow(10.0, -0.4 * (m - 3.5)), 0.3, 1.0) * mix(1.0, aKnown, uMix);
-    vColor = aColor;
+    // Nothing is drawn brighter than Venus at its brightest.
+    float m = max(magnitude(mv), -5.0);
+    float light = ${glslFloat(PSF.flux)} * pow(10.0, -0.4 * (m - 6.5)) * uExposure * mix(1.0, aKnown * ${glslFloat(PSF.space)}, uMix);
+    // The colour as light, scaled so that the magnitude alone says how bright.
+    vec3 c = toLinear(aColor);
+    c /= dot(c, vec3(0.2126, 0.7152, 0.0722));
+    vLight = c * light;
+    // Out to where both the core and the wing have fallen under faint.
+    float top = light * max(c.r, max(c.g, c.b));
+    float core = uCore * sqrt(2.0 * log(max(top * ${glslFloat(1 - PSF.wingShare)} / (6.2831853 * uCore * uCore * ${glslFloat(PSF.faint)}), 1.0)));
+    float wing = ${glslFloat(PSF.wingR)} * sqrt(max(pow(top * ${glslFloat(WING / PSF.faint)}, 2.0 / 3.0) - 1.0, 0.0));
+    vRadius = clamp(max(core, wing), ${glslFloat(PSF.minR)}, ${glslFloat(PSF.maxR)});
+    gl_PointSize = 2.0 * vRadius * uZoom * uPixelRatio;
     gl_Position = projectionMatrix * mv;
   }
 `;
@@ -88,13 +132,14 @@ const starVertex = /* glsl */ `
 const glowStarVertex = /* glsl */ `
   ${starCommon}
   uniform float uGlowScale; // the glow picture's size over the screen's
+  uniform float uExposure;
   varying vec3 vColor;
   varying float vGlow;
 
   void main() {
     vec4 mv = modelViewMatrix * vec4(mix(aSky, aSpace, uMix), 1.0);
     float m = magnitude(mv);
-    vGlow = clamp(0.9 * (1.5 - m), 0.0, 4.0) * (1.0 - uMix);
+    vGlow = clamp(0.9 * (1.5 - m), 0.0, 4.0) * (1.0 - uMix) * uExposure;
     vColor = aColor;
     gl_PointSize = max(0.3 * pointSize(m) * uPixelRatio * uGlowScale, 2.0);
     gl_Position = vGlow > 0.0 ? projectionMatrix * mv : vec4(0.0, 0.0, 2.0, 1.0);
@@ -112,15 +157,19 @@ const glowStarFragment = /* glsl */ `
 `;
 
 const starFragment = /* glsl */ `
-  varying vec3 vColor;
-  varying float vAlpha;
+  ${finish}
+  uniform float uCore;
+  varying vec3 vLight;
+  varying float vRadius;
 
   void main() {
-    float d = length(gl_PointCoord - 0.5) * 2.0;
-    if (d > 1.0) discard;
-    float core = 1.0 - smoothstep(0.08, 0.38, d);
-    float halo = pow(1.0 - d, 2.5);
-    gl_FragColor = vec4(vColor * vAlpha * (core + 0.5 * halo), 1.0);
+    float r = length(gl_PointCoord - 0.5) * 2.0 * vRadius;
+    if (r > vRadius) discard;
+    float r2 = r * r;
+    float shape = ${glslFloat(1 - PSF.wingShare)} * exp(-0.5 * r2 / (uCore * uCore)) / (6.2831853 * uCore * uCore)
+      + ${glslFloat(WING)} * pow(1.0 + r2 / ${glslFloat(PSF.wingR ** 2)}, -1.5);
+    shape *= 1.0 - smoothstep(0.7, 1.0, r / vRadius); // to nothing at the dot's edge
+    gl_FragColor = vec4(finish(vLight * shape), 1.0);
   }
 `;
 
@@ -173,6 +222,8 @@ const moonFragment = /* glsl */ `
   uniform vec3 uSun; // the Sun's direction, in the disc's own axes
   uniform float uFade;
   varying vec2 vUv;
+  ${toLinear}
+  ${finish}
 
   void main() {
     vec2 p = vUv * 2.0 - 1.0;
@@ -182,8 +233,8 @@ const moonFragment = /* glsl */ `
     vec3 n = vec3(p, sqrt(max(0.0, 1.0 - r * r)));
     float mu0 = max(dot(n, uSun), 0.0);
     float lit = clamp(2.0 * mu0 / (mu0 + n.z + 0.001), 0.0, 1.0);
-    vec3 colour = mix(vec3(0.03, 0.035, 0.05), vec3(0.95, 0.93, 0.88), lit);
-    gl_FragColor = vec4(colour, edge * uFade);
+    vec3 colour = mix(toLinear(vec3(0.03, 0.035, 0.05)), toLinear(vec3(0.95, 0.93, 0.88)), lit);
+    gl_FragColor = vec4(finish(colour), edge * uFade);
   }
 `;
 
@@ -243,7 +294,10 @@ const milkyWayFragment = /* glsl */ `
   uniform float uStrength;
   uniform float uReal;
   uniform float uGain;
+  uniform float uExposure;
   uniform samplerCube uSky;
+  ${toLinear}
+  ${finish}
 
   float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);
@@ -290,7 +344,9 @@ const milkyWayFragment = /* glsl */ `
     vec3 colour = vec3(0.0);
     if (uReal < 1.0) colour = modelled(eq) * (1.0 - uReal);
     if (uReal > 0.0) colour += textureCube(uSky, eq).rgb * uGain * uReal;
-    gl_FragColor = vec4(colour * uStrength, 1.0);
+    // Its brightness was set by eye as a screen's colour (step 5a), so it is
+    // turned into light before the exposure: the look is unchanged at 1.
+    gl_FragColor = vec4(finish(toLinear(colour * uStrength) * uExposure), 1.0);
   }
 `;
 
@@ -336,8 +392,10 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   const starUniforms = {
     uMix: { value: 0 },
     uPixelRatio: { value: renderer.getPixelRatio() },
+    uCore: { value: psfCore(renderer.getPixelRatio()) },
     uZoom: { value: 1 },
     uScale: { value: SPACE_SCALE },
+    uExposure: { value: 1 }, // the sky's exposure (see adapt below), shared with the Milky Way
   };
   const stars = new THREE.Points(starGeom, new THREE.ShaderMaterial({
     uniforms: starUniforms,
@@ -605,7 +663,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   const milkyWay = new THREE.Mesh(
     new THREE.SphereGeometry(30000, 64, 32),
     new THREE.ShaderMaterial({
-      uniforms: { uStrength: { value: 0.2 }, uReal: { value: 0 }, uGain: { value: MILKY_WAY_GAIN }, uSky: { value: null } },
+      uniforms: { uStrength: { value: 0.2 }, uReal: { value: 0 }, uGain: { value: MILKY_WAY_GAIN }, uSky: { value: null }, uExposure: starUniforms.uExposure },
       vertexShader: milkyWayVertex,
       fragmentShader: milkyWayFragment,
       side: THREE.BackSide,
@@ -1078,6 +1136,44 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
 
   const lastView = new THREE.Matrix4();
   const lastProjection = new THREE.Matrix4();
+
+  // How much of the close-up's view is lit ground, 0 to 1: a grid of rays
+  // through the view, each tested against the body's ball. The close-up says
+  // where the body is, how big, and where the Sun is (its glare).
+  const GRID = [12, 8];
+  const ray = new THREE.Vector3();
+  const fromBody = new THREE.Vector3();
+  const ground = new THREE.Vector3();
+  function litShare() {
+    const glare = close.active ? close.glare : null;
+    if (!glare) return 0;
+    const cam = close.camera;
+    fromBody.copy(cam.position).sub(glare.centre);
+    const c = fromBody.lengthSq() - glare.radius * glare.radius;
+    let lit = 0;
+    for (let i = 0; i < GRID[0]; i++) {
+      for (let j = 0; j < GRID[1]; j++) {
+        ray.set(((i + 0.5) / GRID[0]) * 2 - 1, ((j + 0.5) / GRID[1]) * 2 - 1, 0.5).unproject(cam).sub(cam.position).normalize();
+        const b = fromBody.dot(ray);
+        const d = b * b - c;
+        if (d <= 0 || -b - Math.sqrt(d) <= 0) continue;
+        if (glare.star) { lit += EXPOSURE.sun; continue; }
+        ground.copy(fromBody).addScaledVector(ray, -b - Math.sqrt(d)).divideScalar(glare.radius);
+        lit += THREE.MathUtils.smoothstep(ground.dot(glare.sun), -0.02, 0.15);
+      }
+    }
+    return lit / (GRID[0] * GRID[1]);
+  }
+  // Eases the exposure toward what the view calls for; true while it moves.
+  function adapt(dt) {
+    const exposure = starUniforms.uExposure;
+    const goal = 1 - (1 - EXPOSURE.floor) * Math.min(1, litShare() / EXPOSURE.full);
+    if (reduceMotion.matches) exposure.value = goal;
+    else exposure.value += (goal - exposure.value) * (1 - Math.exp(-dt / (goal < exposure.value ? EXPOSURE.down : EXPOSURE.up)));
+    if (Math.abs(goal - exposure.value) < 0.002) exposure.value = goal;
+    return exposure.value !== goal;
+  }
+
   function frame(now) {
     // A hidden page's frames come a second apart at worst, so it may take a
     // bigger step; a visible one never jumps more than a tenth of a second.
@@ -1132,6 +1228,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     }
 
     camera.updateMatrixWorld();
+    const adapting = adapt(dt);
     const visiting = visitors.update(now, camera, size.h, !tween && (close.phase === 'off' || close.phase === 'on'));
     const moved = !camera.matrixWorld.equals(lastView) || !camera.projectionMatrix.equals(lastProjection);
 
@@ -1150,7 +1247,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
 
     // When nothing moves or changes, the last frame still stands: skip it.
     // Out of sight nothing is drawn either; the first frame back catches up.
-    if (document.hidden || !(moved || dirty || tween || playing || close.active || drawing || visiting)) return;
+    if (document.hidden || !(moved || dirty || tween || playing || close.active || drawing || visiting || adapting)) return;
     dirty = false;
     lastView.copy(camera.matrixWorld);
     lastProjection.copy(camera.projectionMatrix);
@@ -1187,6 +1284,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     camera.aspect = size.w / size.h;
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     starUniforms.uPixelRatio.value = renderer.getPixelRatio();
+    starUniforms.uCore.value = psfCore(renderer.getPixelRatio());
     renderer.setSize(size.w, size.h);
     if (bloom) bloom.setSize();
     dirty = true;

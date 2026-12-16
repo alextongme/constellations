@@ -631,6 +631,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   let station = null;
   let close = NONE; // the close-up up now: a body's, or the space station's
   let pendingBody = null; // picked, waiting for its close-up's module
+  let afterLeave = null; // what to do when the flight out of a close-up lands
   let sunlit = false;
   const visitors = createVisitors(scene, reduceMotion);
   let drifting = false;
@@ -840,11 +841,28 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
       close.open(name, time, camera.fov, size.h);
       moved('in', reduceMotion.matches ? 0 : IN_MS);
     });
+    tween.dive = true; // the turn before a dive: leaveClose can still call the dive off
   }
 
   // Out of the close-up, back to the sky facing the body, then whatever next is.
   function leaveClose(next) {
-    if (mode !== 'close' || close.phase === 'out') return;
+    if (mode !== 'close') {
+      // Still turning toward the body: finish the turn, but stay in the sky.
+      if (!tween || !tween.dive) return;
+      tween.then = null;
+      tween.dive = false;
+      markBody(null);
+      if (onBody) onBody(null);
+      if (next) next();
+      return;
+    }
+    // Already flying out: the latest ask is the one that runs on landing.
+    if (close.phase === 'out') {
+      if (!next && afterLeave && onBody) onBody(null); // a queued pick is called off: clear it from the list
+      afterLeave = next || null;
+      return;
+    }
+    afterLeave = next || null;
     if (onBody) onBody(null);
     close.leave(size.h, (facing, fov) => {
       const t = (fov - 15) / 85;
@@ -859,8 +877,10 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
       controls.update();
       markBody(null);
       dirty = true;
-      if (next) next();
-    });
+      const then = afterLeave;
+      afterLeave = null;
+      if (then) then();
+    }, () => time);
     moved('out', reduceMotion.matches ? 0 : OUT_MS);
   }
 

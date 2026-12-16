@@ -107,6 +107,12 @@ function pump(renderer) {
     const { state } = renderer;
     state.bindTexture(gl.TEXTURE_2D, st.texture);
     const start = performance.now();
+    // three.js leaves its own flip and premultiply switched on. Chrome ignores
+    // them for a decoded picture; WebKit (Safari, every iPhone browser) obeys
+    // them, so each band came from the far end of the picture, upside down.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, rows, format, gl.UNSIGNED_BYTE, bitmap);
     gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);

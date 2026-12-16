@@ -25,7 +25,7 @@ The real night sky in your browser: the 8,724 stars you can see with your own ey
 
 ## How accurate is it?
 
-The stars are real. The constellation figures are a convention. The Milky Way is a model.
+The stars are real. The constellation figures are a convention. The Milky Way is NASA's map of it.
 
 | Part | Real or modelled | Where it comes from |
 |------|------------------|---------------------|
@@ -35,7 +35,7 @@ The stars are real. The constellation figures are a convention. The Milky Way is
 | Colours | Real, converted | Each star's measured B−V colour index, turned into a surface temperature (Ballesteros 2012) and then a blackbody colour |
 | Brightness | Real, with an exposure boost in 3D | Apparent magnitude in the sky view. In 3D, m = M + 5 log₁₀(d / 10 pc) from where the camera is, plus 4 magnitudes of exposure so distant stars still show; their order is unchanged |
 | Constellations | Official list, common drawing | The 88 IAU constellations. The IAU fixes their names and boundaries, not stick figures; the lines are d3-celestial's, matched to catalog stars |
-| Milky Way band | Modelled | Drawn by a shader in galactic coordinates, so it runs where the real band does, widens toward the centre in Sagittarius and is split by the Great Rift. It is not a photograph |
+| Milky Way band | Measured, colour approximate | NASA SVS Deep Star Maps 2020, built from Gaia star counts with the bright stars taken out, so it sits under the app's own stars. Includes the Magellanic Clouds; the Andromeda galaxy is not in it. Its brightness is scaled to suit the screen and its colours were balanced by eye at NASA. A drawn band shows for the first moment, until the map has loaded, or if it never does |
 | Planets | Real, computed | All eight, from JPL's approximate orbital elements (Standish, valid 1800–2050) and Meeus's magnitude formulas, for now or any date the clock is run to. Trails show the last 90 days. Checked against JPL Horizons: within 8 arcminutes and 0.2 magnitudes. Neptune is shown though too faint to see |
 | Dwarf planets | Real, computed | Ceres, Pluto, Haumea, Makemake and Eris, from orbital elements fitted here to JPL Horizons' every 5 years from 1800 to 2050, and the H, G magnitude system with JPL's values. From Earth the fit stays within 12 arcminutes of JPL's orbits, except Ceres, which Jupiter pulls up to 27 arcminutes off its average orbit. Checked against JPL Horizons in 1900, 2026 and 2050: within 10 arcminutes and 0.05 magnitudes |
 | Moon | Real, computed | Schlyter's method (a Kepler orbit plus the 17 largest solar perturbations), from the Earth's centre, so up to a degree off what one place on Earth sees. Lit from the Sun's real direction, so the phase is real. Within 4 arcminutes of JPL Horizons |
@@ -60,6 +60,7 @@ The close-ups load only when they are first picked: `closeup.js` (11 KB gzipped)
 - **Planet maps:** [Solar System Scope](https://www.solarsystemscope.com/textures/) (Mercury, Venus, Earth with its night lights, clouds, water and relief, Mars, Jupiter, Saturn and its rings, Uranus, Neptune), CC BY 4.0.
 - **Earth close under the space station:** tiles fetched as the page runs from NASA's [Global Imagery Browse Services (GIBS)](https://nasa-gibs.github.io/gibs-api-docs/): Blue Marble (MODIS) and Black Marble (VIIRS, Suomi NPP, 2016). NASA imagery, free to use.
 - **Moon, Pluto and Charon maps:** NASA ([CGI Moon Kit](https://svs.gsfc.nasa.gov/4720), [Pluto](https://science.nasa.gov/resource/pluto-global-color-map), [Charon](https://science.nasa.gov/photojournal/global-map-of-plutos-moon-charon/)), public domain. `scripts/textures.py` resizes them into `public/textures/`.
+- **Milky Way:** [NASA SVS Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851) (NASA/Goddard Space Flight Center Scientific Visualization Studio; Gaia DR2, ESA/Gaia/DPAC), public domain. `scripts/build-milkyway.mjs` turns `milkyway_2020_4k.exr` into six cube faces in `public/textures/milkyway/` (needs `cwebp`: `brew install webp`).
 - `src/data/sky.json` is derived from HYG, so it is shared under **CC BY-SA 4.0**. The code is MIT. Full notices: [src/data/NOTICE.md](./src/data/NOTICE.md).
 
 ### Rebuilding the data

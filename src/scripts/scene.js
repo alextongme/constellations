@@ -222,6 +222,8 @@ const moonBlockFragment = /* glsl */ `
   }
 `;
 
+const MILKY_WAY_GAIN = 2.2; // the map's brightness against the modelled band's
+const MILKY_WAY_FADE_MS = 1500;
 const g = EQ_TO_GAL.map((row) => `vec3(${row.map((n) => n.toFixed(10)).join(', ')})`);
 const milkyWayVertex = /* glsl */ `
   varying vec3 vDir;
@@ -231,11 +233,17 @@ const milkyWayVertex = /* glsl */ `
   }
 `;
 
-// The Milky Way band, modelled rather than photographed: a disk seen from
+// The Milky Way. The real one is NASA's map of it from Gaia star counts
+// (scripts/build-milkyway.mjs), a cube map looked up by direction. Until it
+// has loaded, or if it never does, a modelled band stands in: a disk seen from
 // inside, laid out in galactic coordinates so it falls where the real one does.
+// uReal cross-fades from the model to the map.
 const milkyWayFragment = /* glsl */ `
   varying vec3 vDir;
   uniform float uStrength;
+  uniform float uReal;
+  uniform float uGain;
+  uniform samplerCube uSky;
 
   float hash(vec3 p) {
     p = fract(p * 0.3183099 + 0.1);
@@ -258,8 +266,7 @@ const milkyWayFragment = /* glsl */ `
     return v;
   }
 
-  void main() {
-    vec3 eq = vec3(vDir.x, -vDir.z, vDir.y); // scene axes back to equatorial
+  vec3 modelled(vec3 eq) {
     vec3 gal = vec3(dot(${g[0]}, eq), dot(${g[1]}, eq), dot(${g[2]}, eq));
     float b = degrees(asin(clamp(gal.z, -1.0, 1.0))); // galactic latitude
     float l = degrees(atan(gal.y, gal.x)); // galactic longitude, 0 = the centre, in Sagittarius
@@ -275,7 +282,15 @@ const milkyWayFragment = /* glsl */ `
     band *= 1.0 - 0.7 * rift * smoothstep(0.35, 0.65, fbm(vDir * 14.0 + 3.0));
 
     vec3 colour = mix(vec3(0.72, 0.78, 1.0), vec3(1.0, 0.86, 0.68), bulge);
-    gl_FragColor = vec4(colour * band * uStrength, 1.0);
+    return colour * band;
+  }
+
+  void main() {
+    vec3 eq = vec3(vDir.x, -vDir.z, vDir.y); // scene axes back to equatorial
+    vec3 colour = vec3(0.0);
+    if (uReal < 1.0) colour = modelled(eq) * (1.0 - uReal);
+    if (uReal > 0.0) colour += textureCube(uSky, eq).rgb * uGain * uReal;
+    gl_FragColor = vec4(colour * uStrength, 1.0);
   }
 `;
 
@@ -590,7 +605,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   const milkyWay = new THREE.Mesh(
     new THREE.SphereGeometry(30000, 64, 32),
     new THREE.ShaderMaterial({
-      uniforms: { uStrength: { value: 0.2 } },
+      uniforms: { uStrength: { value: 0.2 }, uReal: { value: 0 }, uGain: { value: MILKY_WAY_GAIN }, uSky: { value: null } },
       vertexShader: milkyWayVertex,
       fragmentShader: milkyWayFragment,
       side: THREE.BackSide,
@@ -602,6 +617,14 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   milkyWay.renderOrder = -1;
   milkyWay.frustumCulled = false;
   scene.add(milkyWay);
+  // The real map: six faces, about 2 MB. The model shows until they are in.
+  let realSince = null;
+  new THREE.CubeTextureLoader()
+    .setPath(`${import.meta.env.BASE_URL}textures/milkyway/`)
+    .load(['px', 'nx', 'py', 'ny', 'pz', 'nz'].map((f) => `${f}.webp`), (texture) => {
+      milkyWay.material.uniforms.uSky.value = texture;
+      realSince = performance.now();
+    }, undefined, () => {}); // on failure the modelled band stays
 
   // ── Labels ──
   const labels = figures.map((f) => {
@@ -1087,6 +1110,10 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     camera.updateProjectionMatrix();
     starUniforms.uZoom.value = Math.sqrt(Math.min(2, Math.max(0.8, 60 / camera.fov)));
     milkyWay.position.copy(camera.position);
+    if (realSince !== null) {
+      const t = reduceMotion.matches ? 1 : Math.min(1, (performance.now() - realSince) / MILKY_WAY_FADE_MS);
+      milkyWay.material.uniforms.uReal.value = t * t * (3 - 2 * t);
+    }
     // The Milky Way and the figures fade a little in 3D, where the stars are the subject.
     milkyWay.material.uniforms.uStrength.value = 0.2 - 0.08 * starUniforms.uMix.value;
     allLines.material.uniforms.uOpacity.value = (0.13 - 0.06 * starUniforms.uMix.value) * (1 - close.fade(now));

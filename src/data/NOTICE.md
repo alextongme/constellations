@@ -39,6 +39,14 @@ clouds, water and tilt each saved in grey).
   https://science.nasa.gov/photojournal/global-map-of-plutos-moon-charon/.
   Public domain.
 
+## Milky Way
+
+`public/textures/milkyway/` is built by `scripts/build-milkyway.mjs` from
+`milkyway_2020_4k.exr`, NASA SVS Deep Star Maps 2020,
+https://svs.gsfc.nasa.gov/4851: turned into six cube faces of 1024 pixels
+and saved as WebP. Credit: NASA/Goddard Space Flight Center Scientific
+Visualization Studio. Gaia DR2: ESA/Gaia/DPAC. NASA imagery is public domain.
+
 ## Earth close under the space station: NASA GIBS
 
 Not in this repository: `src/scripts/station.js` fetches these as 512-pixel

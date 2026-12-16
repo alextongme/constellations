@@ -4,6 +4,7 @@ import { equatorialToScene } from './sky.js';
 import { sunOn } from './planets.js';
 import { EARTH_KM, STATION_KM, earthTurn, stationAt, stationOrbit } from './station-data.js';
 import { IN_MS, OUT_MS } from './bodies.js';
+import { closeFade } from './close-fade.js';
 import { SIDE, createTileMask, createTiles, tilesAround } from './tiles.js';
 
 // The space station's close-up: the station with Earth below, drawn over the
@@ -711,6 +712,7 @@ export function createStation(renderer, reduceMotion) {
   let startReal = 0;
   let phase = 'off';
   let move = null;
+  let fadeFrom = 1; // where the sky's fade stood when the flight out began
   let skyFov = FOV;
   let lastUpdate = 0;
   const nowMs = () => startMs + (performance.now() - startReal);
@@ -865,6 +867,7 @@ export function createStation(renderer, reduceMotion) {
   function leave(height, done) {
     if (!built || phase === 'out') return;
     controls.enabled = false;
+    fadeFrom = fade(performance.now());
     phase = 'out';
     fly({ dir: up.clone().negate(), dist: dotDistance(skyFov, height), up: new THREE.Vector3(0, 1, 0), fov: skyFov }, OUT_MS, () => {
       const facing = camera.getWorldDirection(new THREE.Vector3());
@@ -877,12 +880,7 @@ export function createStation(renderer, reduceMotion) {
     });
   }
 
-  function fade(now) {
-    if (phase === 'off') return 0;
-    if (!move) return 1;
-    const t = move.ms === 0 ? 1 : Math.min(1, (now - move.start) / move.ms);
-    return phase === 'in' ? t : 1 - t;
-  }
+  const fade = (now) => closeFade(phase, move, now, fadeFrom);
 
   function update(now, size, inset) {
     if (!built) return;

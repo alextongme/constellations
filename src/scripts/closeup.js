@@ -3,6 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { equatorialToScene } from './sky.js';
 import { SUN_RADIUS_KM, seenFrom } from './planets.js';
 import { BODIES, IN_MS, MAPS, MOONS, OUT_MS, RING_SPAN_KM, axes, daysFromJ2000, speedUp, systemAt } from './bodies.js';
+import { closeFade } from './close-fade.js';
 
 // The close-up: one body at the middle of its own small scene, drawn over
 // the sky. Lengths are in the body's equator radius. The camera arrives from
@@ -695,6 +696,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   let body = null; // { name, R, mesh, uniforms, moons, extras, earth, startMs, startReal, speed, frame }
   let move = null; // the camera's flight in or out
   let phase = 'off';
+  let fadeFrom = 1; // where the sky's fade stood when the flight out began
 
   const camP = new THREE.Vector3();
   const sunP = new THREE.Vector3();
@@ -1043,12 +1045,20 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
 
   // Back out to the sky: swing round to Earth's side and shrink to a dot.
   // done gets the way the camera faces and the field of view at the end.
-  function leave(height, done) {
+  // skyTime gives the sky's own time, and the flight ends where the sky shows
+  // the body then. The clock in here is no guide: it runs fast (the Moon's
+  // about 19,700 times), and the sky's may be playing.
+  function leave(height, done, skyTime) {
     if (!body || phase === 'out') return;
     controls.enabled = false;
+    fadeFrom = fade(performance.now());
     phase = 'out';
-    const ms = nowMs();
-    fly({ dir: earthDir(ms), dist: skyDistance(ms, body.skyFov, height), fov: body.skyFov }, OUT_MS, () => {
+    const fov = body.skyFov;
+    const landing = () => {
+      const ms = skyTime();
+      return { dir: earthDir(ms), dist: skyDistance(ms, fov, height), fov };
+    };
+    fly(landing, OUT_MS, () => {
       const facing = camera.getWorldDirection(new THREE.Vector3());
       const fov = camera.fov;
       phase = 'off';
@@ -1057,9 +1067,12 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     });
   }
 
+  // to: { dir, dist, fov }, or a function giving one (the landing spot in the
+  // sky moves while the sky's time plays).
   const slerp = new THREE.Quaternion();
   function stepFlight(now) {
-    const { from, to, start, ms, done } = move;
+    const { from, start, ms, done } = move;
+    const to = typeof move.to === 'function' ? move.to() : move.to;
     const t = ms === 0 ? 1 : Math.min(1, (now - start) / ms);
     const e = easeInOut(t);
     slerp.setFromUnitVectors(from.dir, to.dir);
@@ -1076,12 +1089,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
 
   // How far into the close-up the view is, 0 to 1: the sky's labels and
   // lines fade as it grows.
-  function fade(now) {
-    if (phase === 'off') return 0;
-    if (!move) return 1;
-    const t = move.ms === 0 ? 1 : Math.min(1, (now - move.start) / move.ms);
-    return phase === 'in' ? t : 1 - t;
-  }
+  const fade = (now) => closeFade(phase, move, now, fadeFrom);
 
   function update(now, size, inset) {
     if (!body) return;

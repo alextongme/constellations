@@ -164,7 +164,7 @@ $('body-back').addEventListener('click', () => {
 window.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
   if (tour.active) tour.stop();
-  else if (view.mode === 'close') view.leaveClose();
+  else if (!$('body').hidden) view.leaveClose(); // up close, or still turning toward a dive
 });
 
 function syncMode(mode = view.mode) {

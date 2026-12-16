@@ -84,6 +84,9 @@
           </div>
 
           <div id="body" hidden>
+            <div class="brief__actions brief__actions--top">
+              <button class="hud__btn hud__btn--primary" id="body-back" type="button">Back to the sky</button>
+            </div>
             <p class="brief__label" id="body-kind"></p>
             <h2 class="brief__title" id="body-name"></h2>
             <dl class="brief__controls">
@@ -94,12 +97,13 @@
               <div class="brief__row"><dt id="body-distance-label">From Earth</dt><dd id="body-distance"></dd></div>
             </dl>
             <p class="brief__note" id="body-note"></p>
-            <div class="brief__actions">
-              <button class="hud__btn hud__btn--primary" id="body-back" type="button">Back to the sky</button>
-            </div>
           </div>
 
           <div id="detail" hidden>
+            <div class="brief__actions brief__actions--top">
+              <button class="hud__btn hud__btn--primary" id="detail-mode" type="button"></button>
+              <button class="hud__btn" id="detail-back" type="button">All constellations</button>
+            </div>
             <p class="brief__label">Constellation &middot; <span id="detail-abbr"></span></p>
             <h2 class="brief__title" id="detail-name"></h2>
             <dl class="brief__controls">
@@ -116,10 +120,6 @@
               </div>
             </div>
             <p class="brief__note" id="detail-note"></p>
-            <div class="brief__actions">
-              <button class="hud__btn hud__btn--primary" id="detail-mode" type="button"></button>
-              <button class="hud__btn" id="detail-back" type="button">All constellations</button>
-            </div>
           </div>
         </section>
       </main>

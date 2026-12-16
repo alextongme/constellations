@@ -424,6 +424,14 @@ kbd {
   margin-top: 16px;
 }
 
+/* At the top of a card, so the way back is the first thing seen; the right
+   end is left clear for the close button */
+.brief__actions--top {
+  margin-top: 0;
+  margin-bottom: 16px;
+  padding-right: 32px;
+}
+
 /* "Is this real?" */
 .about {
   margin-top: 16px;

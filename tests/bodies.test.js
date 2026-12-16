@@ -1,18 +1,19 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { BODIES, MOONS, axes, bodyFacts, moonAt, systemAt, tiltDeg, turnDays } from '../src/scripts/bodies.js';
-import { sunOn } from '../src/scripts/planets.js';
+import { moonOn, seenFrom, sunOn } from '../src/scripts/planets.js';
+import { earthTurn } from '../src/scripts/station-data.js';
 
 // Published axial tilts in degrees (NASA planetary fact sheets; Ceres from
 // NASA's Dawn mission pages): a typo in a pole's RA or Dec shows up here as a
 // wrong tilt.
 const TILT = {
-  Sun: 7.25, Moon: 1.54, Mercury: 0.034, Venus: 177.36, Mars: 25.19, Jupiter: 3.13, Saturn: 26.73, Uranus: 97.77, Neptune: 28.32,
+  Sun: 7.25, Moon: 1.54, Mercury: 0.034, Venus: 177.36, Earth: 23.44, Mars: 25.19, Jupiter: 3.13, Saturn: 26.73, Uranus: 97.77, Neptune: 28.32,
   Ceres: 4, Pluto: 119.51,
 };
 
 // Published rotation periods in hours.
-const DAY_HOURS = { Mercury: 1407.6, Venus: 5832.5, Moon: 655.7, Mars: 24.62, Jupiter: 9.925, Saturn: 10.656, Uranus: 17.24 };
+const DAY_HOURS = { Mercury: 1407.6, Venus: 5832.5, Earth: 23.9345, Moon: 655.7, Mars: 24.62, Jupiter: 9.925, Saturn: 10.656, Uranus: 17.24 };
 
 describe('the close-up bodies', () => {
   for (const [name, tilt] of Object.entries(TILT)) {
@@ -77,6 +78,56 @@ describe('the close-up bodies', () => {
       assert.ok(Math.hypot(...start.map((c, k) => c - later[k])) < 1, m.name);
       assert.ok(Math.abs(Math.hypot(...start) - Math.hypot(...m.r)) < 1e-6, m.name);
     }
+  });
+});
+
+describe('Earth as a body', () => {
+  const TIMES = [Date.UTC(2000, 0, 1, 12), Date.UTC(2026, 11, 15, 20, 20), Date.UTC(2049, 5, 21, 3)];
+  const RAD = Math.PI / 180;
+
+  // The same ground must face the same way under the space station and in
+  // Earth's own close-up: Greenwich earthTurn round from the March equinox.
+  it('turns Greenwich as the space station view does', () => {
+    for (const ms of TIMES) {
+      const { x, z } = axes('Earth', (ms - Date.UTC(2000, 0, 1, 12)) / 86400000);
+      const g = earthTurn(ms);
+      assert.ok(Math.hypot(x[0] - Math.cos(g), x[1] - Math.sin(g), x[2]) < 1e-6, new Date(ms).toISOString());
+      assert.deepEqual(z.map((c) => Math.round(c * 1e9) / 1e9), [0, 0, 1]);
+    }
+  });
+
+  it('starts its view on the day side, 40° west of the Sun, and is no distance from itself', () => {
+    for (const ms of TIMES) {
+      const seen = seenFrom('Earth', new Date(ms));
+      const sun = sunOn(new Date(ms));
+      assert.deepEqual(seen.sun, sun.eq);
+      assert.ok(Math.abs(Math.hypot(...seen.earth) - 1) < 1e-12);
+      assert.ok(Math.abs(seen.earth[2] - sun.eq[2]) < 1e-12, 'as far north as the Sun');
+      const west = (Math.atan2(sun.eq[1], sun.eq[0]) - Math.atan2(seen.earth[1], seen.earth[0])) / RAD;
+      assert.ok(Math.abs(((west % 360) + 360) % 360 - 40) < 1e-9, `${west.toFixed(3)}° west`);
+      assert.equal(seen.km, 0);
+      assert.equal(seen.sunKm, sun.km);
+    }
+  });
+
+  it("puts its Moon where the sky's Moon is", () => {
+    for (const ms of TIMES) {
+      const m = moonOn(new Date(ms));
+      const { body, moons } = systemAt('Earth', ms);
+      assert.deepEqual(body, [0, 0, 0]);
+      assert.equal(moons.length, 1);
+      assert.ok(moons[0].every((c, k) => Math.abs(c - m.eq[k] * m.km) < 1e-6));
+      assert.ok(Math.hypot(...moons[0]) > 356000 && Math.hypot(...moons[0]) < 407000, 'between perigee and apogee');
+    }
+  });
+
+  it('gives its distance from the Sun, not from itself', () => {
+    const f = bodyFacts('Earth', Date.UTC(2026, 11, 15));
+    assert.equal(f.distanceFrom, 'the Sun');
+    assert.match(f.distance, /^147 million km · 8 light-minutes$/);
+    assert.equal(f.day, '23 h 56 min');
+    assert.deepEqual(f.moons, ['Moon']);
+    assert.equal(bodyFacts('Mars', Date.UTC(2026, 11, 15)).distanceFrom, 'Earth');
   });
 });
 

@@ -7,6 +7,11 @@ import { INTRO_VOICE, TOUR_STOPS, VOICE_FILES, cardFor, dwellMs } from '../src/s
 
 const sky = JSON.parse(readFileSync(new URL('../src/data/sky.json', import.meta.url), 'utf8'));
 
+// Stops in the show whose narration is not recorded yet: their cards show
+// their words instead. Take a name out once its two clips are in.
+const UNRECORDED = ['04b-earth'];
+const RECORDED = VOICE_FILES.filter((name) => !UNRECORDED.includes(name));
+
 // The show looks each stop up by name, so a renamed body or constellation
 // would leave it flying nowhere. These checks catch that.
 describe('YOLO mode stops', () => {
@@ -29,16 +34,18 @@ describe('YOLO mode stops', () => {
     }
   });
 
-  it('has a title and a fact clip for every stop, in order, and every clip is there', () => {
+  it('names a title and a fact clip for every stop, in order, and every recorded clip is there', () => {
     assert.equal(VOICE_FILES.length, TOUR_STOPS.length);
-    VOICE_FILES.forEach((name, i) => assert.ok(name.startsWith(`${String(i + 1).padStart(2, '0')}-`), `${name} is out of order`));
-    const clips = [...INTRO_VOICE, ...VOICE_FILES.flatMap((name) => [`${name}-title`, `${name}-fact`])];
+    assert.deepEqual(VOICE_FILES, [...VOICE_FILES].sort(), 'the clips are out of order');
+    for (const name of VOICE_FILES) assert.match(name, /^\d\d[a-z]?-[a-z0-9-]+$/, `${name} is not a name narration.py takes`);
+    for (const name of UNRECORDED) assert.ok(VOICE_FILES.includes(name), `${name} is not a stop`);
+    const clips = [...INTRO_VOICE, ...RECORDED.flatMap((name) => [`${name}-title`, `${name}-fact`])];
     for (const clip of clips) assert.ok(existsSync(new URL(`../public/audio/narration/${clip}.mp3`, import.meta.url)), `no clip ${clip}.mp3`);
   });
 
-  it('has subtitles for every fact, in order and timed from the start', () => {
+  it('has subtitles for every recorded fact, in order and timed from the start', () => {
     const captions = JSON.parse(readFileSync(new URL('../src/data/captions.json', import.meta.url), 'utf8'));
-    for (const name of VOICE_FILES) {
+    for (const name of RECORDED) {
       const cues = captions[`${name}-fact`];
       assert.ok(cues?.length, `no subtitles for ${name}`);
       assert.equal(cues[0][0], 0, `${name} starts with no subtitle up`);

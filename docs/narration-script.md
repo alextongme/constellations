@@ -16,6 +16,12 @@ The `station-` blocks at the end are not in the show yet. The space
 station joins YOLO mode once they are recorded; rename the takes then to
 its number in the order (after the Moon is the natural place).
 
+The `04b-earth-` blocks are in the show but not recorded yet: until they
+are, Earth's card shows its words and stays up for a reading-time count.
+Once they are recorded, take `04b-earth` out of `UNRECORDED` in
+`tests/tour.test.js`. `00-intro-2` needs a new take too: the one recorded
+says "Ten worlds", and with Earth the title card counts eleven.
+
 Words to watch:
 - Betelgeuse: BEET-el-jooz
 - Urbain Le Verrier: oor-BAN luh vair-YAY
@@ -27,7 +33,7 @@ Words to watch:
 Buckle up.
 
 ## 00-intro-2
-Ten worlds. Six constellations. One galaxy.
+Eleven worlds. Six constellations. One galaxy.
 
 ## 00-intro-3
 Every fact is real. Sit back.
@@ -55,6 +61,12 @@ Venus.
 
 ## 04-venus-fact
 Venus takes 243 Earth days to spin once, longer than its 225-day year. It spins backwards, so the Sun rises in the west. It is hotter than Mercury: over 450 degrees Celsius on the ground. Hot enough to melt lead, day and night.
+
+## 04b-earth-title
+Earth.
+
+## 04b-earth-fact
+Earth is the only world known to have life, and the only one known to have liquid water on its surface. Ocean covers 71 percent of it. Right now, it is carrying you round the Sun at about 107,000 kilometres an hour.
 
 ## 05-moon-title
 The Moon.

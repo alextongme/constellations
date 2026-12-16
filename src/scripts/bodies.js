@@ -253,6 +253,18 @@ function distance(km) {
 export const IN_MS = 2600;
 export const OUT_MS = 1600;
 
+// A flight's own clock: time since it began, except that no frame counts for
+// more than STEP_MS. A frame the browser stalls on (a phone uploading a big
+// map) then pauses the flight for that moment instead of skipping it, so the
+// fly-in is still seen. move needs a start; elapsed and last are kept on it.
+export const STEP_MS = 50;
+export function flightTime(move, now) {
+  const step = Math.min(STEP_MS, Math.max(0, now - (move.last ?? move.start)));
+  move.elapsed = (move.elapsed || 0) + step;
+  move.last = now;
+  return move.elapsed;
+}
+
 // The close-up spins every body at one turn per SPIN_SECONDS, whatever its real day.
 export const SPIN_SECONDS = 120; // two minutes: slow enough to watch, quick enough to see turning
 export const speedUp = (name) => (turnDays(name) * 86400) / SPIN_SECONDS;

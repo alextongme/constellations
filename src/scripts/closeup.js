@@ -2,9 +2,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { equatorialToScene } from './sky.js';
 import { SUN_RADIUS_KM, seenFrom } from './planets.js';
-import { BODIES, IN_MS, MAPS, MOONS, OUT_MS, RING_SPAN_KM, axes, daysFromJ2000, speedUp, systemAt } from './bodies.js';
+import { BODIES, IN_MS, MAPS, MOONS, OUT_MS, RING_SPAN_KM, axes, daysFromJ2000, flightTime, speedUp, systemAt } from './bodies.js';
 import { closeFade } from './close-fade.js';
 import { EARTH_SHELL, LEVELS, earthFragment, earthMaps, earthVertex } from './earth.js';
+import { loadPicture } from './picture.js';
 import { createTileMask } from './tiles.js';
 
 // The close-up: one body at the middle of its own small scene, drawn over
@@ -696,6 +697,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   const basis = new THREE.Matrix4();
   const v = new THREE.Vector3();
 
+  let prepared = null; // the body built during the turn before a dive, not yet opened
   let body = null; // { name, R, mesh, uniforms, moons, extras, earth, startMs, startReal, speed, frame }
   let move = null; // the camera's flight in or out
   let phase = 'off';
@@ -741,7 +743,6 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   // The photographs of a body and of its moons, fetched when it is first
   // wanted: { map, relief, rings, Charon }, each a texture, or null if it
   // would not load. Whatever is missing stays drawn.
-  const loader = new THREE.TextureLoader();
   let pending = null; // { name, promise }
   function pictures(name) {
     if (pending && pending.name === name) return pending.promise;
@@ -749,14 +750,14 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     const files = [['map', spec.map], ['relief', spec.relief], ['rings', spec.rings]];
     for (const m of MOONS[name] || []) files.push([m.name, MAPS[m.name] && MAPS[m.name].map]);
     const wanted = files.filter(([, file]) => file);
-    const load = ([kind, file]) => new Promise((resolve) => {
-      loader.load(`${import.meta.env.BASE_URL}textures/${file}`, (texture) => {
-        if (kind !== 'relief') texture.colorSpace = THREE.SRGBColorSpace;
+    const load = ([kind, file]) => loadPicture(renderer, `${import.meta.env.BASE_URL}textures/${file}`, {
+      colour: kind !== 'relief',
+      alpha: kind === 'rings',
+      setup(texture) {
         if (kind !== 'rings') texture.wrapS = THREE.RepeatWrapping;
         texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-        resolve([kind, texture]);
-      }, undefined, () => resolve([kind, null]));
-    });
+      },
+    }).then((texture) => [kind, texture]);
     const promise = Promise.all(wanted.map(load)).then(Object.fromEntries);
     pending = { name, promise };
     return promise;
@@ -1016,6 +1017,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     for (const s of shadowers) s.set(0, 0, 0, 0);
     if (pending && pending.name === body.name) pending = null;
     body = null;
+    prepared = null;
   }
 
   // The distance at which the body looks the size it does in the sky view: its
@@ -1051,13 +1053,25 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   }
 
   // Fly in from where the body sits in the sky, on Earth's side of it.
-  function open(name, skyMs, fov, height) {
+  // During the turn before a dive: fetch the pictures, build the body, its
+  // moons and their orbits, and compile their shaders off the main thread
+  // where the browser can (compileAsync), so the dive's first frame has
+  // nothing to build or compile.
+  function prepare(name, skyMs) {
     dispose();
+    if (name === 'Earth') earthMaps(renderer).preload();
     body = build(name, skyMs);
     const made = body;
     pictures(name).then((pics) => {
       if (body === made) dress(made, pics);
     });
+    prepared = name;
+    return renderer.compileAsync(scene, camera).catch(() => {});
+  }
+
+  function open(name, skyMs, fov, height) {
+    if (prepared !== name) prepare(name, skyMs);
+    prepared = null;
     body.startMs = skyMs;
     body.startReal = performance.now();
     body.speed = reduceMotion.matches ? 0 : speedUp(name);
@@ -1091,7 +1105,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   function leave(height, done, skyTime) {
     if (!body || phase === 'out') return;
     controls.enabled = false;
-    fadeFrom = fade(performance.now());
+    fadeFrom = fade();
     phase = 'out';
     const fov = body.skyFov;
     const landing = () => {
@@ -1111,9 +1125,9 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   // sky moves while the sky's time plays).
   const slerp = new THREE.Quaternion();
   function stepFlight(now) {
-    const { from, start, ms, done } = move;
+    const { from, ms, done } = move;
     const to = typeof move.to === 'function' ? move.to() : move.to;
-    const t = ms === 0 ? 1 : Math.min(1, (now - start) / ms);
+    const t = ms === 0 ? 1 : Math.min(1, flightTime(move, now) / ms);
     const e = easeInOut(t);
     slerp.setFromUnitVectors(from.dir, to.dir);
     const dir = from.dir.clone().applyQuaternion(new THREE.Quaternion().slerp(slerp, e));
@@ -1129,7 +1143,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
 
   // How far into the close-up the view is, 0 to 1: the sky's labels and
   // lines fade as it grows.
-  const fade = (now) => closeFade(phase, move, now, fadeFrom);
+  const fade = () => closeFade(phase, move, fadeFrom);
 
   function update(now, size, inset) {
     if (!body) return;
@@ -1192,7 +1206,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     camP.copy(camera.position).sub(body.mesh.position).applyQuaternion(turnBack).multiply(body.invS);
 
     const perPixel = (2 * Math.tan((camera.fov * RAD) / 2)) / size.h;
-    const show = fade(now);
+    const show = fade();
     const centre = body.mesh.position;
     body.moons.forEach(({ m, sphere, el, pole, faces }, i) => {
       sphere.position.copy(toScene(sys.moons[i])).divideScalar(body.R);
@@ -1226,11 +1240,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       drifting = on;
       controls.autoRotate = on;
     },
-    // Start fetching a body's photographs before the flight to it.
-    preload(name) {
-      pictures(name);
-      if (name === 'Earth') earthMaps(renderer).preload();
-    },
+    prepare,
     // Keep to the day side of each body (YOLO mode).
     set sunlit(on) { sunlit = on; },
     get name() { return body ? body.name : null; },

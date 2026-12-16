@@ -6,8 +6,7 @@ import * as THREE from 'three';
 // sky, so a planet or the Earth in a close-up passes in front.
 //
 // Each is drawn once, flying right, on a small canvas: px is how wide it
-// shows, peak how solid it gets, secs how long it takes to cross, and
-// tumble whether it turns over as it goes.
+// shows, peak how solid it gets and secs how long it takes to cross.
 const S = 128;
 const TAU = Math.PI * 2;
 
@@ -42,18 +41,6 @@ const shade = (g, y0, y1, top, bottom) => {
 };
 
 export const CRAFT = [
-  // Starman's red roadster, sent off on a Falcon Heavy in February
-  // 2018 and still going round the Sun: a red glint, turning over.
-  { px: 48, peak: 0.95, secs: 12, tumble: true, draw(g) {
-    soft(g, 1);
-    g.fillStyle = shade(g, -10, 14, '#e0443f', '#7a1a1c');
-    g.beginPath();
-    g.roundRect(-42, -6, 84, 20, 7);
-    g.fill();
-    oval(g, -24, 14, 8, 7, '#111');
-    oval(g, 26, 14, 8, 7, '#111');
-    oval(g, -4, -9, 4, 5, '#8f8f8a');
-  } },
   // A probe in the way of the Voyagers: a big dish and its booms, still
   // calling home from beyond the planets.
   { px: 52, peak: 0.95, secs: 26, draw(g) {
@@ -161,7 +148,7 @@ export function createVisitors(scene, reduceMotion) {
     let heading = Math.atan2(ahead.y - here.y, ahead.x - here.x);
     const flip = Math.cos(heading) < 0 ? -1 : 1;
     if (flip < 0) heading += Math.PI;
-    material.rotation = heading + (look.tumble ? p * look.secs * 0.45 : 0);
+    material.rotation = heading;
     const size = look.px * perPixel * D;
     sprite.scale.set(size * flip, size, 1);
     material.opacity = look.peak * Math.min(1, p / 0.15, (1 - p) / 0.15);

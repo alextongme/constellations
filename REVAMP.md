@@ -86,7 +86,7 @@ src/
                        loaded the first time the station is picked
     tiles.js         — Sharp ground for a close-up: fetches a map's tiles round the point in view
                        (NASA GIBS for Earth) into pictures that wrap round as the view moves
-    visitors.js      — The faint craft that cross the sky in YOLO mode
+    visitors.js      — The craft that cross the sky in YOLO mode
     bloom.js         — The glow around bright things, drawn over the finished frame
     frames.js        — A frame loop that keeps running when the tab is hidden
     tour.js          — YOLO mode: the show, its card, narration and subtitles

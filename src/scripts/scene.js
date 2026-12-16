@@ -904,6 +904,9 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
       return;
     }
     if (next === mode) return;
+    // 3D picked during the turn before a dive: the turn is about to be
+    // replaced, so call the dive off first, as Back does, and its card goes.
+    if (tween && tween.dive) leaveClose();
     mode = next;
     if (selected >= 0) {
       animateTo(viewOf(figures[selected], false), MODE_MS);

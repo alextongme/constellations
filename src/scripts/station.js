@@ -3,7 +3,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { equatorialToScene } from './sky.js';
 import { sunOn } from './planets.js';
 import { EARTH_KM, STATION_KM, earthTurn, stationAt, stationOrbit } from './station-data.js';
-import { IN_MS, OUT_MS } from './bodies.js';
+import { IN_MS, OUT_MS, flightTime } from './bodies.js';
 import { closeFade } from './close-fade.js';
 import { createTileMask, createTiles } from './tiles.js';
 import { EARTH_SHELL, LEVELS, earthFragment, earthMaps, earthVertex } from './earth.js';
@@ -443,6 +443,7 @@ export function createStation(renderer, reduceMotion) {
   let fadeFrom = 1; // where the sky's fade stood when the flight out began
   let skyFov = FOV;
   let lastUpdate = 0;
+  let prepared = false; // built during the turn before a dive, not yet opened
   const nowMs = () => startMs + (performance.now() - startReal);
 
   function build() {
@@ -475,6 +476,7 @@ export function createStation(renderer, reduceMotion) {
       o.removeFromParent();
     }
     built = null;
+    prepared = false;
   }
 
   // Where everything is at ms: the station's frame, Earth below it, the Sun,
@@ -536,9 +538,9 @@ export function createStation(renderer, reduceMotion) {
   // turns with the station).
   const slerp = new THREE.Quaternion();
   function stepFlight(now) {
-    const { from, start, ms, done } = move;
+    const { from, ms, done } = move;
     const to = typeof move.to === 'function' ? move.to() : move.to;
-    const t = ms === 0 ? 1 : Math.min(1, (now - start) / ms);
+    const t = ms === 0 ? 1 : Math.min(1, flightTime(move, now) / ms);
     const e = easeInOut(t);
     slerp.setFromUnitVectors(from.dir, to.dir);
     const dir = from.dir.clone().applyQuaternion(new THREE.Quaternion().slerp(slerp, e));
@@ -563,11 +565,22 @@ export function createStation(renderer, reduceMotion) {
     return toScene(orbit.up);
   }
 
-  function open(name, skyMs, fov, height) {
+  // During the turn before a dive: build the station and Earth below it and
+  // compile their shaders off the main thread where the browser can
+  // (compileAsync), so the dive's first frame has nothing to build or compile.
+  function prepare(skyMs) {
     dispose();
     preload();
     if (!orbit) aim(skyMs);
     build();
+    place(skyMs);
+    prepared = true;
+    return renderer.compileAsync(scene, camera).catch(() => {});
+  }
+
+  function open(name, skyMs, fov, height) {
+    if (!prepared) prepare(skyMs);
+    prepared = false;
     startMs = skyMs;
     startReal = performance.now();
     skyFov = fov;
@@ -595,7 +608,7 @@ export function createStation(renderer, reduceMotion) {
   function leave(height, done) {
     if (!built || phase === 'out') return;
     controls.enabled = false;
-    fadeFrom = fade(performance.now());
+    fadeFrom = fade();
     phase = 'out';
     fly({ dir: up.clone().negate(), dist: dotDistance(skyFov, height), up: new THREE.Vector3(0, 1, 0), fov: skyFov }, OUT_MS, () => {
       const facing = camera.getWorldDirection(new THREE.Vector3());
@@ -608,7 +621,7 @@ export function createStation(renderer, reduceMotion) {
     });
   }
 
-  const fade = (now) => closeFade(phase, move, now, fadeFrom);
+  const fade = () => closeFade(phase, move, fadeFrom);
 
   function update(now, size, inset) {
     if (!built) return;
@@ -646,7 +659,7 @@ export function createStation(renderer, reduceMotion) {
     fade,
     aim,
     drift(on) { controls.autoRotate = on; },
-    preload() { preload(); },
+    prepare(name, skyMs) { return prepare(skyMs); },
     set sunlit(on) {}, // it is put in daylight anyway
     get name() { return built ? 'ISS' : null; },
     get active() { return phase !== 'off'; },

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EARTH_KM } from './station-data.js';
 import { SIDE, tilesAround } from './tiles.js';
+import { loadPicture } from './picture.js';
 
 // Earth as drawn up close: under the space station (station.js) and as a
 // body of its own (closeup.js). The two share one shader and one copy of the
@@ -274,21 +275,21 @@ export function earthMaps(renderer) {
   let loading = null;
   function preload() {
     if (loading) return loading;
-    const loader = new THREE.TextureLoader();
     // The ground's tilt is two more big pictures, for a faint effect: phones,
     // with less memory to spare, go without (as they do without the glow).
     const roomy = window.matchMedia('(pointer: fine)').matches;
     const wanted = Object.entries(MAPS).filter(([uniform]) => roomy || !uniform.startsWith('tTilt'));
-    loading = Promise.all(wanted.map(([uniform, [file, colour]]) => new Promise((resolve) => {
-      loader.load(`${import.meta.env.BASE_URL}textures/${file}`, (texture) => {
-        if (colour) texture.colorSpace = THREE.SRGBColorSpace;
-        else texture.format = THREE.RedFormat; // one number a pixel: a quarter of the memory
+    loading = Promise.all(wanted.map(([uniform, [file, colour]]) => loadPicture(renderer, `${import.meta.env.BASE_URL}textures/${file}`, {
+      colour,
+      setup(texture) {
+        if (!colour) texture.format = THREE.RedFormat; // one number a pixel: a quarter of the memory
         texture.wrapS = THREE.RepeatWrapping;
         texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-        maps[uniform].value.dispose();
-        maps[uniform].value = texture;
-        resolve();
-      }, undefined, resolve);
+      },
+    }).then((texture) => {
+      if (!texture) return;
+      maps[uniform].value.dispose();
+      maps[uniform].value = texture;
     })));
     return loading;
   }

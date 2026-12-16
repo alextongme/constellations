@@ -6,7 +6,7 @@ import {
   equatorialToScene, starColor, starPositions, unitFromRaDec, SKY_RADIUS,
 } from './sky.js';
 import { DWARF_PLANETS, PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn, seenFrom, sunOn } from './planets.js';
-import { IN_MS, OUT_MS } from './bodies.js';
+import { IN_MS, OUT_MS, flightTime } from './bodies.js';
 import { STATION } from './station-data.js';
 import { createVisitors } from './visitors.js';
 import { createBloom } from './bloom.js';
@@ -724,8 +724,8 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   }
 
   function stepTween(now) {
-    const { from, to, start, ms, turn } = tween;
-    const t = ms === 0 ? 1 : Math.min(1, (now - start) / ms);
+    const { from, to, ms, turn } = tween;
+    const t = ms === 0 ? 1 : Math.min(1, flightTime(tween, now) / ms);
     const e = easeInOut(t);
     const dir = from.dir.clone().applyQuaternion(new THREE.Quaternion().slerp(turn, e));
     const dist = Math.exp(Math.log(from.dist) + (Math.log(to.dist) - Math.log(from.dist)) * e);
@@ -852,7 +852,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     select(-1);
     markBody(name);
     close = closeup;
-    close.preload(name);
+    close.prepare(name, time); // built and compiled during the turn, so the dive's first frame is light
     const from3d = mode === '3d';
     mode = 'sky';
     if (onBody) onBody(name);
@@ -1016,7 +1016,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   }
   function placeLabels(now) {
     const mix = starUniforms.uMix.value;
-    const sky = 1 - close.fade(now); // the sky's labels fade out in a close-up
+    const sky = 1 - close.fade(); // the sky's labels fade out in a close-up
     figures.forEach((f, i) => {
       const el = labels[i];
       const show = (i === selected ? 1 : 1 - mix) * sky;
@@ -1116,7 +1116,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     }
     // The Milky Way and the figures fade a little in 3D, where the stars are the subject.
     milkyWay.material.uniforms.uStrength.value = 0.2 - 0.08 * starUniforms.uMix.value;
-    allLines.material.uniforms.uOpacity.value = (0.13 - 0.06 * starUniforms.uMix.value) * (1 - close.fade(now));
+    allLines.material.uniforms.uOpacity.value = (0.13 - 0.06 * starUniforms.uMix.value) * (1 - close.fade());
     // Trails sit on the sky sphere, which means nothing in 3D: gone by halfway.
     trails.material.opacity = Math.max(0, 1 - 2 * starUniforms.uMix.value);
     trails.visible = trails.material.opacity > 0 && !close.active;

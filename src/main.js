@@ -208,6 +208,32 @@ $('detail-back').addEventListener('click', () => {
   $('pick').focus();
 });
 
+// The arrow at the top left is the way back to wherever you were: from a
+// close-up or a constellation, back to the sky; only from the sky itself, out
+// to alextong.me (the link's own behaviour, set up in index.html). Caught on
+// the way down, before the link's own listener.
+function backTarget() {
+  if (!$('body').hidden) return 'body-back';
+  if (!$('detail').hidden) return 'detail-back';
+  return null;
+}
+function labelBack() {
+  const inside = backTarget();
+  const name = inside ? 'Back to the sky' : 'Back to alextong.me';
+  document.querySelector('.hud__back').setAttribute('aria-label', name);
+  document.querySelector('.hud__back').title = name;
+}
+document.addEventListener('click', (e) => {
+  const back = e.target.closest && e.target.closest('.hud__back');
+  const target = back && backTarget();
+  if (!target || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  e.stopPropagation();
+  $(target).click();
+}, true);
+new MutationObserver(labelBack).observe($('brief'), { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+labelBack();
+
 // Hide and show the panel. Focus moves to whichever button is left, so a
 // keyboard user is never stranded on a button that just disappeared.
 function togglePanel(open) {

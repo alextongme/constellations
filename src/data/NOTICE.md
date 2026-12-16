@@ -63,6 +63,22 @@ Imagery Browse Services (GIBS), part of NASA's Earth Science Data and
 Information System (ESDIS). NASA imagery is free to use
 (https://www.earthdata.nasa.gov/engage/open-data-services-software-policies/data-use-guidance).
 
+## Moon, Mercury and Mars close in: NASA Solar System Treks
+
+Not in this repository: `src/scripts/body-tiles.js` fetches these as 256-pixel
+tiles while a close-up of the body is open, from `https://trek.nasa.gov/tiles/`.
+
+- **Moon:** `LRO_WAC_Mosaic_Global_303ppd_v02`, Lunar Reconnaissance Orbiter
+  Wide Angle Camera global mosaic, 100 m a pixel. NASA/GSFC/Arizona State University.
+- **Mercury:** `Mercury_MESSENGER_MDIS_Basemap_BDR_Mosaic_Global_166m`, MESSENGER
+  MDIS basemap. NASA/Johns Hopkins University Applied Physics Laboratory/Carnegie
+  Institution of Washington.
+- **Mars:** `Mars_Viking_MDIM21_ClrMosaic_global_232m`, Viking MDIM 2.1 colour
+  mosaic. NASA/JPL/USGS.
+
+Served by NASA's Solar System Treks, whose terms page we have not found. Only
+the tiles' fine detail is drawn, over the maps above. NASA imagery is free to use.
+
 ## Constellation lines and labels: d3-celestial
 
 By Olaf Frohn, https://github.com/ofrohn/d3-celestial (`data/constellations.json`,

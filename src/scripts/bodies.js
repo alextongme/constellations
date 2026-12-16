@@ -7,7 +7,7 @@
 // meridian sits at W = w0 + rate × days from J2000, in degrees, measured
 // along the equator; a negative rate is a backward spin (Venus, Uranus).
 // Radii in km at the equator and at the pole, from the same report.
-import { orbitDays, orbitPole, seenFrom } from './planets.js';
+import { moonOn, orbitDays, orbitPole, seenFrom } from './planets.js';
 
 const RAD = Math.PI / 180;
 const DAY_MS = 86400000;
@@ -18,6 +18,11 @@ export const BODIES = {
   Moon: { kind: 'Moon', eq: 1737.4, polar: 1737.4, pole: [269.9949, 66.5392], w0: 38.3213, rate: 13.17635815 },
   Mercury: { kind: 'Planet', eq: 2440.53, polar: 2438.26, pole: [281.0103, 61.4155], w0: 329.5988, rate: 6.1385108 },
   Venus: { kind: 'Planet', eq: 6051.8, polar: 6051.8, pole: [272.76, 67.16], w0: 160.2, rate: -1.4813688 },
+  // Earth: the pole of J2000, and the prime meridian from the IAU's mean
+  // sidereal time, so the ground is turned as it is under the space station
+  // (earthTurn in station-data.js): Greenwich 280.46061837° from the March
+  // equinox at J2000, which is 90° on from where w0 is measured.
+  Earth: { kind: 'Planet', eq: 6378.137, polar: 6356.752, pole: [0, 90], w0: 190.46061837, rate: 360.98564736629 },
   // Mars from the 2009 report: the 2015 one gives the same pole only with its
   // long-period terms added.
   Mars: { kind: 'Planet', eq: 3396.19, polar: 3376.2, pole: [317.68143, 52.8865], w0: 176.63, rate: 350.89198226 },
@@ -79,7 +84,19 @@ export const RING_SPAN_KM = [70000, 141000];
 // that date and drifts slowly along its orbit far from it. Radii are JPL's
 // mean radii.
 const EPOCH = Date.UTC(2026, 11, 10);
+// Earth's Moon is the one the sky view draws (moonOn in planets.js), from
+// Earth's centre in km, so it is in the same place in both.
+const moonKm = (ms) => {
+  const m = moonOn(new Date(ms));
+  return m.eq.map((c) => c * m.km);
+};
 export const MOONS = {
+  // at: where it is at any time, in place of the circle the others move on.
+  // r and v, its place and the way it is heading at EPOCH, give its pole.
+  Earth: [
+    { name: 'Moon', radius: 1737.4, days: 27.321661, at: moonKm,
+      r: moonKm(EPOCH), v: moonKm(EPOCH + 1000).map((c, k) => c - moonKm(EPOCH)[k]) },
+  ],
   Jupiter: [
     { name: 'Io', radius: 1821.49, days: 1.769137786,
       r: [126210.9266383654, -362753.9570950677, -171125.3229675843],
@@ -193,6 +210,7 @@ export const turnDays = (name) => 360 / Math.abs(BODIES[name].rate);
 
 // A moon's position relative to its planet, km, J2000 equatorial.
 export function moonAt(moon, ms) {
+  if (moon.at) return moon.at(ms);
   const n = unit(cross(moon.r, moon.v));
   const across = cross(n, moon.r);
   const a = ((2 * Math.PI) / moon.days) * ((ms - EPOCH) / DAY_MS);
@@ -253,7 +271,9 @@ export function bodyFacts(name, ms) {
     tilt: !b.pole ? 'not measured'
       : `${tilt < 10 ? tilt.toFixed(1) : Math.round(tilt)}°${tilt > 150 ? ', upside down' : tilt > 80 ? ', on its side' : ''}`,
     width: b.eq2 ? `${number(2 * b.eq)} × ${number(2 * b.eq2)} × ${number(2 * b.polar)} km` : `${number(2 * b.eq)} km`,
-    distance: distance(seenFrom(name, new Date(ms)).km),
+    // Earth's is from the Sun: it is no distance from itself.
+    distance: distance(name === 'Earth' ? seenFrom(name, new Date(ms)).sunKm : seenFrom(name, new Date(ms)).km),
+    distanceFrom: name === 'Earth' ? 'the Sun' : 'Earth',
     moons: moons.map((m) => m.name),
     sped,
     poleKnown: Boolean(b.pole),

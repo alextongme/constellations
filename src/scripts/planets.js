@@ -191,6 +191,7 @@ export function moonOn(date) {
 }
 
 const AU_KM = 149597870.7;
+const EARTH_VIEW = 40 * RAD;
 export const SUN_RADIUS_KM = 695700;
 
 // The Sun as seen from Earth: direction, RA and Dec, width and distance.
@@ -210,8 +211,16 @@ export function sunOn(date) {
 // For the close-up: from the body, the direction to the Sun (which lights it)
 // and to the Earth (where the view starts), as unit vectors in J2000
 // equatorial axes, and its distance from Earth and from the Sun in km. The
-// Sun has no light direction, being the light.
+// Sun has no light direction, being the light. Earth is a body here too.
 export function seenFrom(name, date) {
+  if (name === 'Earth') {
+    // Earth is nowhere in its own sky, so its view starts on the day side,
+    // EARTH_VIEW round its axis to the west of the Sun: the morning's edge
+    // of night shows down one side. km is 0: it is no distance from itself.
+    const s = sunOn(date);
+    const c = cos(-EARTH_VIEW), t = sin(-EARTH_VIEW);
+    return { sun: s.eq, earth: [c * s.eq[0] - t * s.eq[1], t * s.eq[0] + c * s.eq[1], s.eq[2]], km: 0, sunKm: s.km };
+  }
   if (name === 'Sun') {
     const s = sunOn(date);
     return { sun: null, earth: s.eq.map((c) => -c), km: s.km };

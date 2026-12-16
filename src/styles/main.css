@@ -314,6 +314,7 @@ button, select {
 .brief__row[hidden] { display: none; }
 
 .brief__row dt {
+  flex-shrink: 0; /* "From the Sun" stays on one line; the figure beside it wraps */
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--dim);

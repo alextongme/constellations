@@ -40,6 +40,7 @@ Sizes: **S** under one session, **M** about one session, **L** several sessions.
   - **Cost, measured:** 64 tiles, about 2 MB, when the station opens (about 3 seconds), then a row of 4 every half minute or so. The night set is about 21 MB (its tiles are PNG), fetched only if a visit reaches the night side, some 35 minutes in. No frame took longer with the tiles on than off.
   - **Not as planned:** Blue Marble on GIBS is one picture, not one a month, so the snow does not change with the date (corrected in `data-sources.md`).
   - **Left for later:** phones go without tiles until they are tested on one (`?tiles` in the address turns them on there). The clouds are still the 5 km map, so they now look soft over sharp ground, and one blocky patch in that map shows over Germany. Live clouds were dropped by the audit (see step 8), so this stays until a better cloud map is found.
+- **2026-12-15, Step 2a: three motion glitches** (`a3ac0dc`). Audit findings 1, 2 and 3: the flight out of a close-up lands on the body, a pick or button pressed during the flight out is kept and runs on landing, and the sky's lines and labels fade instead of snapping when a dive turns round. The dead Back button it left behind is fixed too (`9ca45bd`). Details and what was not tested are in the Log.
 
 ### Build order
 
@@ -47,22 +48,14 @@ Set by the audit of 2026-12-15 (see the Log). Step numbers are kept from the fir
 
 | Order | Step | Size | Why here |
 |---|---|---|---|
-| 1 | 2a. Three motion glitches | S | The only step that fixes something wrong. Needs no outside server |
-| 2 | 5a. The real Milky Way | S to M | It is every visitor's first screen |
-| 3 | Phone test | S | Tiles and bloom are switched off on touch screens and have never been tried on one |
-| 4 | 2b. The hitch when a dive starts | M | Every later step adds to it |
-| 5 | 3. Tiles for Mars, Mercury and the Moon | L | The engine has to be widened first |
-| 6 | 4. Stars as light | M | |
-| 7 | 8. The aurora | S | |
-| 8 | 6. Real relief on the Moon and Mars | M | |
+| 1 | 5a. The real Milky Way | S to M | It is every visitor's first screen |
+| 2 | Phone test | S | Tiles and bloom are switched off on touch screens and have never been tried on one |
+| 3 | 2b. The hitch when a dive starts | M | Every later step adds to it |
+| 4 | 3. Tiles for Mars, Mercury and the Moon | L | The engine has to be widened first |
+| 5 | 4. Stars as light | M | |
+| 6 | 8. The aurora | S | |
+| 7 | 6. Real relief on the Moon and Mars | M | |
 | after | 5b, 5c, 7, 9, 12 | | Pick any |
-
-### Step 2a. Three motion glitches (S)
-
-**What you see:** no camera landing in the wrong place, no button showing a state the view is not in, no snapping labels.
-
-- Audit findings 1, 2 and 3. Exact fixes are in `animation-audit.md`.
-- The audit was written at `8406c83`. Three commits have touched those files since, and none of the fixes are in as of `8070d0f`. Find the code by name, and check each finding against the code before fixing it.
 
 ### Phone test (S)
 
@@ -201,6 +194,7 @@ Each has a lean. Change any of them.
 
 ## Log
 
+- **2026-12-15.** Earth added as a body, outside the numbered steps (Alex: its absence "makes no sense"). It is in the list after Venus and in YOLO mode as stop 5 of 21, between Venus and the Moon. It reuses the station's shader and maps through `earth.js` (one copy for the page) without the tiles, so at its closest it blurs like the other bodies until step 3. Its Moon is the sky's own (`moonOn`). The assistant's calls, open to Alex: the view starts 40° west of the Sun; no tiles; the clips are `04b-earth-title` and `04b-earth-fact`, so nothing recorded is renumbered. Not recorded yet: those two clips (the card shows its words until they are), and a new `00-intro-2`, which says "Ten worlds" over a title card that now counts eleven. Checked in a desktop browser at 1400×900: pick Earth, drag, zoom out to the Moon and back, Back to the sky, the YOLO stop with no clips (it moves on to the Moon by itself), and the station against `master` in three matching views (same picture, same 72 tiles). No page errors. Not tested: a phone, Safari, Firefox, a production build served under its real path (where a missing clip is a 404, not the dev server's stand-in page).
 - **2026-12-15.** The dead Back button left over from step 2a is fixed: pressing 3D during the turn before a dive now calls the dive off the way Back does, so the body's card goes and the view moves to 3D. Before, the card stayed up in 3D with a Back button that did nothing. Checked in a desktop browser at 1400×900, from the sky and from 3D; Sky during the turn still lets the dive go on. Not tested: a phone, Safari, Firefox.
 - **2026-12-15.** Step 2a built: audit findings 1, 2 and 3, each reproduced in the running app first. (1) The flight out of a close-up lands where the sky shows the body, at the sky's own time, and follows it while the sky's time plays: the Moon landed 103 px off centre after a straight in-and-out and 418 px off after 8 seconds up close, and now lands on it. (2) A pick, the 3D button or a constellation chosen during the flight out is kept, the latest one wins, and it runs on landing; Back and Escape during the turn before a dive call the dive off. (3) Turning a dive round no longer snaps the sky's lines and labels (they went from 60% to 0 in one frame); the fade is one function, `close-fade.js`, shared by the body close-up and the station. Checked in a desktop browser at 1400×900 with the Moon, Mars, Jupiter and the station, under reduced motion, and through YOLO mode's first two stops. Not tested: a phone or any touch screen, Safari and Firefox, a 120 Hz screen, and YOLO mode past its second stop. Found and left alone: pressing 3D during the turn before a dive stops the dive but leaves the body's card up, with a Back button that does nothing.
 - **2026-12-15.** Plan audited and corrected. Tested live: every tile and data address steps 2 to 12 lean on, and each three.js feature against the installed r170. What changed: step 2 split in two, a phone test added, step 3 resized to L (the engine does not yet fit the other bodies, and their tiles have shadows baked in), step 4 cut down, step 5 split in three, step 8 cut to the aurora, steps 10 and 11 parked, open decision 2 reversed, open decision 7 added, and a build order set. Mars and Mercury sharpness corrected (326 m and 234 m, not 232 m and 166 m). Not tested: the three.js upgrade, the USGS and MOLA servers, NASA's model sizes, the Treks terms, a phone.

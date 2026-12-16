@@ -16,6 +16,9 @@ for (const el of document.querySelectorAll('.js-star-count')) el.textContent = s
 
 // The list, for people who would rather pick than tap: the Sun, the Moon and
 // the planets out from the Sun, the dwarf planets, then the constellations A to Z.
+// PLANETS is the ones in Earth's sky, so Earth goes in here, after Venus.
+const WORLDS = ['Sun', 'Moon', ...PLANETS];
+WORLDS.splice(WORLDS.indexOf('Venus') + 1, 0, 'Earth');
 function group(label, options) {
   const el = document.createElement('optgroup');
   el.label = label;
@@ -24,7 +27,7 @@ function group(label, options) {
 }
 const order = sky.constellations.map((c, i) => [c.name, i]).sort(([a], [b]) => a.localeCompare(b));
 $('pick').append(
-  group('Sun, Moon and planets', ['Sun', 'Moon', ...PLANETS].map((name) => new Option(name, `body:${name}`))),
+  group('Sun, Moon and planets', WORLDS.map((name) => new Option(name, `body:${name}`))),
   group('Dwarf planets', DWARF_PLANETS.map((name) => new Option(name, `body:${name}`))),
   group('Made by people', [new Option('International Space Station', `body:${STATION}`)]),
   group('Constellations', order.map(([name, i]) => new Option(name, String(i)))),
@@ -137,13 +140,14 @@ function showBody(name) {
   $('body-year').textContent = f.year ? `${f.year} around ${name === 'Moon' || name === STATION ? 'Earth' : 'the Sun'}` : '';
   $('body-tilt').textContent = f.tilt;
   $('body-width').textContent = f.width;
+  $('body-distance-label').textContent = `From ${f.distanceFrom || 'Earth'}`;
   $('body-distance').textContent = f.distance;
   if (f.note) {
     $('body-note').textContent = f.note;
     return;
   }
   const many = f.moons.length > 1;
-  const names = many ? `${f.moons.slice(0, -1).join(', ')} and ${f.moons.at(-1)}` : f.moons[0];
+  const names = many ? `${f.moons.slice(0, -1).join(', ')} and ${f.moons.at(-1)}` : name === 'Earth' ? 'The Moon' : f.moons[0];
   const moons = f.moons.length === 0 ? ''
     : ` ${names} ${many ? 'are' : 'is'} where ${many ? 'they really are' : 'it really is'} on this date, at the real distance. Zoom out to watch ${many ? 'them' : 'it'} go round.`;
   const pair = name === 'Pluto' ? ' Charon is heavy enough that the two circle a point between them, above Pluto.' : '';
@@ -152,6 +156,7 @@ function showBody(name) {
     : 'the size and sunlight are real, but no one has measured which way its pole points, so it is drawn upright to its orbit';
   let surface = 'The surface is drawn';
   if (CLOUDS.includes(name)) surface = 'The clouds are from spacecraft photographs, a portrait rather than today\'s weather';
+  else if (name === 'Earth') surface = 'The land, sea and night lights are from Solar System Scope\'s maps, and the clouds are a portrait rather than today\'s weather';
   else if (name === 'Pluto') surface = 'The surface is from New Horizons photographs; the far south was in darkness and is filled in';
   else if (f.mapped) surface = 'The surface is from spacecraft photographs';
   $('body-note').textContent = `${spin}${moons}${pair} Drag to go round it. ${surface}; ${real}.`.trim();

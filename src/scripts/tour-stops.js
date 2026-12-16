@@ -52,6 +52,14 @@ export const TOUR_STOPS = [
     statLabel: 'on the ground',
   },
   {
+    body: 'Earth',
+    kicker: 'Our planet',
+    title: 'Earth',
+    text: 'Earth is the only world known to have life, and the only one known to have liquid water on its surface. Right now it is carrying you round the Sun at about 107,000 km/h.',
+    stat: '71%',
+    statLabel: 'of its surface is ocean',
+  },
+  {
     body: 'Moon',
     kicker: 'Our moon',
     title: 'The Moon',
@@ -182,10 +190,11 @@ export const TOUR_STOPS = [
 // The title card says the three INTRO lines. Each stop says <name>-title as
 // its card comes up and <name>-fact once the camera lands. The words are in
 // docs/narration-script.md. A clip that is not there leaves its card on the
-// reading-time clock.
+// reading-time clock, with its words on the card. Earth joined after the
+// others were recorded, so it is 04b and nothing after it is renumbered.
 export const INTRO_VOICE = ['00-intro-1', '00-intro-2', '00-intro-3'];
 export const VOICE_FILES = [
-  '01-milky-way', '02-sun', '03-mercury', '04-venus', '05-moon', '06-mars', '07-jupiter',
+  '01-milky-way', '02-sun', '03-mercury', '04-venus', '04b-earth', '05-moon', '06-mars', '07-jupiter',
   '08-saturn', '09-uranus', '10-neptune', '11-pluto', '12-orion', '13-orion-3d', '14-sirius',
   '15-big-dipper', '16-crux', '17-polaris', '18-andromeda', '19-zoom-out', '20-outro',
 ];

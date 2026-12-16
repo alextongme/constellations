@@ -104,7 +104,7 @@ What the browser and three.js can do today, checked against primary sources. It 
 
 ## Summary
 
-- **Safe now:** r187 upgrade, MSAA half-float targets, FXAA/SMAA, AgX/Neutral, `@starting-style`, same-document view transitions.
+- **Safe now:** r187 upgrade (from release notes only; never tested against this app, and the 2026-12-15 audit found r170 already has everything but HDR output and the BC4/R11 texture path), MSAA half-float targets, FXAA/SMAA, AgX/Neutral, `@starting-style`, same-document view transitions.
 - **Safe now with runtime detection:** KTX2 (`detectSupport`), reversed-Z (`EXT_clip_control`), Display P3 output, `dynamic-range-limit`.
 - **With fallback:** WebGPURenderer (WebGL2 backend), scroll-driven animations, DeviceOrientation, WebXR VR, 3d-tiles-renderer, takram atmosphere.
 - **Not yet:** WebGL HDR output, takram clouds on WebGPU, iOS WebXR, `rec2100-*`.

@@ -1,6 +1,6 @@
 # Constellations: animation audit (improve-animations, phases 1-3), 2026-12-15
 
-Audited at 8406c83 (before the ISS model rewrite in 09593cb; station.js line numbers have moved, so find the code by name). Code-only audit. Vet each finding against the code before fixing.
+Audited at 8406c83 (before the ISS model rewrite in 09593cb; station.js line numbers have moved, so find the code by name). Code-only audit. Vet each finding against the code before fixing. **Checked 2026-12-15 at 8070d0f:** none of the fixes below are in yet, and two more commits have touched these files (3e7c028, a1cc5b7).
 
 Conventions: one curve `easeInOut` (cubic in-out), copied in scene.js:39, closeup.js:21, station.js. TURN_MS 1200, MODE_MS 2600 (scene.js:21,27); IN_MS 2600, OUT_MS 1600 (bodies.js:235-236); dampingFactor 0.08. CSS has no motion tokens; `cubic-bezier(0.2, 0.7, 0.2, 1)` typed 5 times. Reduced motion is handled thoroughly; flights cut instantly under it (a REVAMP decision, keep it).
 

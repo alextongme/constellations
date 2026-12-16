@@ -46,7 +46,7 @@ Tile path: `{base}/Norder{k}/Dir{floor(n/10000)*10000}/Npix{n}.{ext}`, 512 px ti
 | Source | URL | Rows | Licence | Catch |
 |---|---|---|---|---|
 | Gaia DR3 TAP | `https://gea.esac.esa.int/tap-server/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=csv&QUERY=…` | live counts: G<7 21,329; <8 62,723; <9 177,426; <10 482,106; <11 1,247,240; <12 3,087,821 | CC BY-NC 3.0 IGO (cosmos.esa.int/web/gaia-users/license) | no ACAO; bright-star incompleteness UNVERIFIED |
-| AT-HYG v4.0 | codeberg.org/astronexus/athyg, `data/subsets/` | full >2.5 M; `athyg_40_reduced_m10.csv` 332,178; `…_m11.csv` 875,292 | CC BY-SA 4.0 | V/VT magnitudes; includes Gaia DR3 data |
+| AT-HYG v4.0 | codeberg.org/astronexus/athyg, `data/subsets/` | full >2.5 M; `athyg_40_reduced_m10.csv.gz` 332,178 (27.6 MB compressed; kept in Git LFS, so fetch `…/media/branch/main/data/subsets/…`: the `raw` address returns a 133-byte pointer; no ACAO); `…_m11.csv.gz` 875,292 | CC BY-SA 4.0 | V/VT magnitudes; includes Gaia DR3 data |
 | HYG v4.4 | codeberg.org/astronexus/hyg | 119,614 | CC BY-SA 4.0 | the app's catalogue today is HYG v4.1 |
 | Tycho-2, Hipparcos-2 | VizieR I/259, I/311 | UNVERIFIED | UNVERIFIED | |
 
@@ -89,12 +89,12 @@ All are glTF 2.0 `.glb` with Draco compression (needs three's DRACOLoader); the 
 | Layer | TMS, max zoom | Time range |
 |---|---|---|
 | `BlueMarble_NextGeneration`, `BlueMarble_ShadedRelief`, `BlueMarble_ShadedRelief_Bathymetry` | 500m, z7, jpeg | cloud-free; static. **Corrected 2026-12-15:** the layer has no Time dimension, and every date in the address returns the same bytes, so there are no months to pick from. Its own address has no date: `…/default/500m/{z}/{row}/{col}.jpeg` |
-| `VIIRS_NOAA20_` / `VIIRS_NOAA21_CorrectedReflectance_TrueColor` | 250m, z8, jpeg | 2018-01-05 / 2023-02-10 to today |
+| `VIIRS_NOAA20_` / `VIIRS_NOAA21_CorrectedReflectance_TrueColor` | 250m, z8, jpeg | 2018-01-05 / 2023-02-10 to today. Today's date is blank early in the UTC day (tested at 00:29 UTC) |
 | `MODIS_Aqua_…` / `MODIS_Terra_…` / `VIIRS_SNPP_…TrueColor` | 250m, z8 | from 2002-07-03 / 2000-02-24 / 2015-11-24 |
 | `VIIRS_Black_Marble` | 500m, z7, png | yearly, 2012 to 2016 |
 | `VIIRS_CityLights_2012` | 500m, z7, jpeg | static |
-| `GOES-East_ABI_GeoColor`, `GOES-West_ABI_GeoColor` | 1km, z6, png | every 10 min, ~4-month window, ~1 h behind |
-| `{GOES-East,GOES-West}_ABI_Band13_Clean_Infrared`, `Himawari_AHI_Band13_Clean_Infrared` | 2km, z5, png | every 10 min |
+| `GOES-East_ABI_GeoColor`, `GOES-West_ABI_GeoColor` | 1km, z6, png | every 10 min, ~4-month window, ~1 h behind. **Tested 2026-12-15:** covers the Americas and the Pacific only; tiles over Germany and India are the same blank 1,108 bytes. Tiles are 136 to 500 KB each. It shows ground and cloud together |
+| `{GOES-East,GOES-West}_ABI_Band13_Clean_Infrared`, `Himawari_AHI_Band13_Clean_Infrared` | 2km, z5, png | every 10 min. **Tested 2026-12-15:** between them they leave a gap from about 18° E to 54° E (blank tiles) |
 | `MODIS_{Aqua,Terra}_Cloud_Fraction_{Day,Night}` | 2km, colour-mapped | daily |
 
 - **Clouds:** there is no cloud-only alpha layer, and no Himawari GeoColor.
@@ -120,6 +120,9 @@ All are glTF 2.0 `.glb` with Draco compression (needs three's DRACOLoader); the 
 | Enceladus | `Enceladus_Cassini_mosaic_global_110m` (jpg) | 5 |
 | Venus | `Venus_Magellan_C3-MDIR_Global_Mosaic_2025m` (png) | 5 |
 
+- **Real sharpness (tested 2026-12-15):** tiles stop at the max z shown (one level up returns 404). The Moon's z8 is 131,072 px round, enough for the layer's 100 m. Mars and Mercury at z7 are 65,536 px round: about 326 m and 234 m, not the 232 m and 166 m in the layer names.
+- **Baked sunlight (seen 2026-12-15):** the Moon WAC, Mercury BDR and Mars Viking tiles are photographs with crater shadows in them, strongest away from the equator.
+- **Server:** plain Apache, no `Cache-Control`, no CDN; `Last-Modified` 2018.
 - **Terms:** Treks usage terms UNVERIFIED (no terms page found).
 - **Non-NASA layers:** DLR, Kaguya and Chang'e-2 layers may carry their own rights.
 - **Not found:** Io, Pluto and Charon layer names were guessed and returned 404.
@@ -128,7 +131,7 @@ All are glTF 2.0 `.glb` with Draco compression (needs three's DRACOLoader); the 
 
 | Source | URL | CORS | Terms / catch |
 |---|---|---|---|
-| NOAA SWPC OVATION (aurora) | `https://services.swpc.noaa.gov/json/ovation_aurora_latest.json` | `*` | 919 KB, 1° grid `[Longitude, Latitude, Aurora]`, refreshed each minute; US weather service data is "in the public domain, unless specifically noted otherwise" |
+| NOAA SWPC OVATION (aurora) | `https://services.swpc.noaa.gov/json/ovation_aurora_latest.json` | `*` | 919 KB (152 KB gzipped on the wire), 1° grid `[Longitude, Latitude, Aurora]`, refreshed each minute; US weather service data is "in the public domain, unless specifically noted otherwise" |
 | CelesTrak ISS orbit | `https://celestrak.org/NORAD/elements/gp.php?CATNR=25544&FORMAT=TLE` | `*` | new data at most every 2 hours; over-polling gets blocked; data licence not stated |
 | wheretheiss.at | `https://api.wheretheiss.at/v1/satellites/25544` | `*` | about 1 request a second; licence not stated |
 | SSEC RealEarth global IR | `https://realearth.ssec.wisc.edu/tiles/globalir/{z}/{x}/{y}.png` | `*` | terms UNVERIFIED |
@@ -139,7 +142,7 @@ All are glTF 2.0 `.glb` with Draco compression (needs three's DRACOLoader); the 
 | Source | URL | Content | Licence |
 |---|---|---|---|
 | Cassini RSS, CORSS_8001 | `https://pds-rings.seti.org/holdings/volumes/CORSS_8xxx/CORSS_8001/data/Rev007/Rev007E/Rev007E_RSS_2005_123_X43_E/RSS_2005_123_X43_E_TAU_10KM.TAB` (plus `.LBL`) | 5.2 MB, 28,888 rows, 72,770 to 144,987.5 km at 10 km, X band; 1 km version 52 MB | no licence text at the Rings node; PDS use policy UNVERIFIED; no ACAO, so preprocess offline |
-| Cassini UVIS, COUVIS_8001 | `https://pds-rings.seti.org/holdings/volumes/COUVIS_8xxx/COUVIS_8001/data/UVIS_HSP_2005_139_126TAU_E_TAU10KM.TAB` | listed, not downloaded | same |
+| Cassini UVIS, COUVIS_8001 | `https://pds-rings.seti.org/holdings/volumes/COUVIS_8xxx/COUVIS_8001/data/UVIS_HSP_2005_139_126TAU_E_TAU10KM.TAB` | 859 KB; exists (size checked 2026-12-15), not downloaded | same |
 | Measured ring colour profile | none found | | |
 
 ## Lists

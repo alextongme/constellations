@@ -16,7 +16,7 @@ Started 2026-12-15. This is a working document: edit it, reorder it, strike thin
 
 **Far views already look good. Close views all blur.** Every map in the app is stretched 10 to 25 times past its own detail when you zoom in: Earth from the space station, Mars, the Moon, Mercury. A map is a printed photo; zoom past its dots and you get mush. Better shading cannot fix that. More dots can.
 
-The fix is the one a maps app uses: fetch sharp tiles only for the patch in view. NASA serves them free, open to any website: Earth at 500 m a pixel (10 times sharper than the app's map), the Moon at 100 m, Mars at 232 m, Mercury at 166 m. One tile engine serves every body. That is step 1.
+The fix is the one a maps app uses: fetch sharp tiles only for the patch in view. NASA serves them free, open to any website: Earth at 500 m a pixel (10 times sharper than the app's map), the Moon at 100 m, Mars at about 326 m, Mercury at about 234 m. Step 1 built the tile engine for Earth. The other bodies need it widened first (step 3).
 
 ## The rules (already decided)
 
@@ -39,96 +39,151 @@ Sizes: **S** under one session, **M** about one session, **L** several sessions.
   - The shipped maps stay as the first frame and the fallback if NASA's server is slow or down.
   - **Cost, measured:** 64 tiles, about 2 MB, when the station opens (about 3 seconds), then a row of 4 every half minute or so. The night set is about 21 MB (its tiles are PNG), fetched only if a visit reaches the night side, some 35 minutes in. No frame took longer with the tiles on than off.
   - **Not as planned:** Blue Marble on GIBS is one picture, not one a month, so the snow does not change with the date (corrected in `data-sources.md`).
-  - **Left for later:** phones go without tiles until they are tested on one (`?tiles` in the address turns them on there). The clouds are still the 5 km map, so they now look soft over sharp ground, and one blocky patch in that map shows over Germany; real clouds are step 8.
+  - **Left for later:** phones go without tiles until they are tested on one (`?tiles` in the address turns them on there). The clouds are still the 5 km map, so they now look soft over sharp ground, and one blocky patch in that map shows over Germany. Live clouds were dropped by the audit (see step 8), so this stays until a better cloud map is found.
 
-### Step 2. Smooth motion (M)
+### Build order
 
-**What you see:** no hitch when a dive starts, no camera landing in the wrong place, no snapping labels.
+Set by the audit of 2026-12-15 (see the Log). Step numbers are kept from the first draft so older notes still match. This table is the order.
 
-- Audit findings 1, 2, 3 and 5 first (visible glitches), then 4, 6, 7 and 9. Exact fixes are in `animation-audit.md`.
-- Finding 5 is the big one: the dive's first frame compiles every shader and uploads every map. Decode pictures off the main thread, upload during the turn, compile ahead with `compileAsync`.
+| Order | Step | Size | Why here |
+|---|---|---|---|
+| 1 | 2a. Three motion glitches | S | The only step that fixes something wrong. Needs no outside server |
+| 2 | 5a. The real Milky Way | S to M | It is every visitor's first screen |
+| 3 | Phone test | S | Tiles and bloom are switched off on touch screens and have never been tried on one |
+| 4 | 2b. The hitch when a dive starts | M | Every later step adds to it |
+| 5 | 3. Tiles for Mars, Mercury and the Moon | L | The engine has to be widened first |
+| 6 | 4. Stars as light | M | |
+| 7 | 8. The aurora | S | |
+| 8 | 6. Real relief on the Moon and Mars | M | |
+| after | 5b, 5c, 7, 9, 12 | | Pick any |
+
+### Step 2a. Three motion glitches (S)
+
+**What you see:** no camera landing in the wrong place, no button showing a state the view is not in, no snapping labels.
+
+- Audit findings 1, 2 and 3. Exact fixes are in `animation-audit.md`.
+- The audit was written at `8406c83`. Three commits have touched those files since, and none of the fixes are in as of `8070d0f`. Find the code by name, and check each finding against the code before fixing it.
+
+### Phone test (S)
+
+**What you learn:** whether tiles and bloom can be switched on for phones.
+
+- Open the app on a real phone, with and without `?tiles` in the address. Note memory, frame times and anything that looks wrong.
+- Today both tiles and bloom are off on touch screens (`(pointer: fine)` in `station.js` and `scene.js`), so step 1 is desktop-only until this is done.
+
+### Step 2b. The hitch when a dive starts (M)
+
+**What you see:** no stall on the first frame of a dive.
+
+- Audit finding 5. Take a Performance recording first: the finding came from reading code and has not been measured.
+- Step 1 added to it: each tile handed to the graphics card rebuilds the smaller copies (mipmaps) of its level's whole 2048² picture, up to two a frame.
+- The fix: decode pictures off the main thread, upload during the turn, compile ahead with `compileAsync`. All three are in the three.js already installed (r170).
 - No quality is traded: nothing gets smaller or coarser.
+- Optional afterwards, any order: findings 4, 6, 7, 9, then 8, 10 and 11.
 
-### Step 3. The same tile engine for the Moon, Mars and Mercury (M)
+### Step 3. Tiles for Mars, Mercury and the Moon (L)
 
-**What you see:** zoom in on the Moon and count craters; on Mars, see Valles Marineris sharp.
+**What you see:** zoom in on Mars and see Valles Marineris sharp; on Mercury and the Moon, count craters.
 
-- NASA Solar System Treks tiles: Moon `LRO_WAC_Mosaic_Global_303ppd` (100 m), Mars `Viking_MDIM21_ClrMosaic` (232 m), Mercury `MESSENGER_MDIS_Basemap_BDR` (166 m, grey, tinted with the colour map already shipped).
+- **Widen the engine first.** `tiles.js` is fixed at 512 px tiles on NASA's Earth grid. NASA Solar System Treks tiles are 256 px on a different grid (2 across by 1 down at the first level). Make tile size and grid part of each set.
+- **The window is too small for a close-up.** At its closest the close-up sees about 7.7° of the Moon top to bottom; the sharpest 4×4 window of 256 px tiles covers 2.8°. Under the station it is the other way round: the window is 3.3 times the view. So the window must be 3 to 4 times wider (about 50 to 90 MB of graphics memory a level against 22 MB now), or use fewer levels. Measure before choosing.
+- A visitor drags a close-up freely, so the window moves much faster than it does under the station.
+- **Layers and their real sharpness:** Moon `LRO_WAC_Mosaic_Global_303ppd_v02`, 100 m. Mars `Mars_Viking_MDIM21_ClrMosaic_global_232m`, about 326 m. Mercury `Mercury_MESSENGER_MDIS_Basemap_BDR_Mosaic_Global_166m`, about 234 m (grey, tinted with the colour map already shipped). The Mars and Mercury servers stop one level short of what the layer names promise.
+- **The tiles have sunlight baked in.** They are photographs, and crater shadows are part of them (seen in Moon, Mercury and Mars tiles). So where a tile shows, modelled relief shading fades out, and the README's accuracy table says the close-up light is as photographed. See Open decision 7.
 - Works inside `mapFragment` in `closeup.js`; the shipped maps stay as fallback.
-- **Risk:** the Treks terms page could not be found, though the layers are NASA's own (flagged in `data-sources.md`).
+- **Risk:** the Treks terms page still cannot be found. The tiles come from a plain server with no cache header, and a wide window asks it for a few hundred tiles per close-up.
 
-### Step 4. One light pipeline (M)
+### Step 4. Stars as light (M)
 
-**What you see:** bright things glow like light, not like white paint. No banding in dark gradients. Smooth edges.
+**What you see:** bright stars with white cores and coloured halos; faint ones stop shimmering; the sky dims a little when a bright body fills the view.
 
-- Everything draws in linear light into one half-float picture with 4× multisampling, then one `finish()` step: highlight shoulder, sRGB, a fine dither. Today four shaders light display values and two copies of `toDisplay` exist.
-- Stars as real brightness times a point-spread shape (a tight core plus a faint wide wing), so bright stars get white cores and coloured halos, and faint ones stop shimmering.
+- One `finish()` step replacing both copies of `toDisplay`: highlight shoulder, sRGB, a fine dither. Four shaders light display values today; make them light linear values first.
+- Stars as real brightness times a point-spread shape (a tight core plus a faint wide wing).
 - Exposure that eases as a bright body fills the view, the way an eye or camera adapts.
-- Wide-gamut (Display P3) output where the screen has it.
-- Needs the three.js upgrade r170 → r187 for some of this (Open decision 2).
+- **Dropped by the audit:** drawing everything into one full-screen half-float picture with 4× multisampling. At 1400×900 on a 2× screen that is about 280 MB of graphics memory, past rule 4's 180 MB line, and `bodies-and-sky.md` already says no full-screen half-float pass on phones. Today the scene draws to the normal 8-bit picture with the browser's own smoothing, and bloom runs at half size. That stays.
+- Needs no three.js upgrade.
 
-### Step 5. The real Milky Way, more stars, real deep-sky objects (L)
+### Step 5a. The real Milky Way (S to M)
 
-**What you see:** the Milky Way as measured, with the Magellanic Clouds and Andromeda; zoom in and more stars appear; zoom further and real photographs of nebulae and galaxies sit where they truly are.
+**What you see:** the Milky Way as measured, with the Magellanic Clouds and Andromeda, in place of the drawn band.
 
-- Milky Way: NASA SVS Deep Star Maps `milkyway_2020` (Gaia-based, bright stars already removed so it layers under the app's own stars), baked to a cube map. Replaces the drawn band, and is cheaper to draw.
-- Deeper stars: AT-HYG to magnitude 10 (332,178 stars, same licence as the catalogue shipped today), loaded when you zoom in.
-- Deep-sky photographs: ESO, NOIRLab, ESA/Webb and STScI images (CC BY 4.0 or free use) placed by their own sky-position metadata: Orion Nebula, Pleiades, Andromeda, the Magellanic Clouds, a few dozen Messier objects.
-- Optional: zoom anywhere into a real photographic survey (HiPS tiles). The best-looking one (DSS2) is non-commercial share-alike; see Open decision 4.
+- NASA SVS Deep Star Maps `milkyway_2020_4k.exr` (Gaia-based, bright stars already removed so it layers under the app's own stars), baked to a cube map of six 1024² faces. Cheaper to draw than the band it replaces.
+- **Reading the file is solved:** three's own `EXRLoader` reads it in a Node build script (tested: 4096×2048, linear values, about a second), so no new dependency. Do not use `sips`: it flattens the file to 8 bits.
+- NASA's server is not open to other websites, so the baked faces ship with the app.
+- Keep the drawn band as the fallback and cross-fade to the real one.
 
-### Step 6. Real relief on the airless bodies (M)
+### Step 5b. More stars when you zoom (M)
+
+**What you see:** zoom in and fainter stars appear.
+
+- AT-HYG to magnitude 10: 332,178 stars, CC BY-SA 4.0 (the licence of the catalogue shipped today; confirmed).
+- The file is `athyg_40_reduced_m10.csv.gz`, 27.6 MB compressed, kept in Git LFS. Cut it at build time to a small binary (position, brightness, colour), ship that with the app, and load it on zoom.
+
+### Step 5c. Real deep-sky photographs (L)
+
+**What you see:** zoom further and real photographs of nebulae and galaxies sit where they truly are.
+
+- ESO, NOIRLab, ESA/Webb and STScI images (CC BY 4.0 or free use), placed by their own sky-position metadata (confirmed for ESO and NOIRLab): Orion Nebula, Pleiades, Andromeda, the Magellanic Clouds, a few dozen Messier objects.
+- **Flag:** many of these are infrared or filtered pictures in invented colours (two of the three Orion images found were infrared). Pick visible-light ones, or label the rest as false colour.
+- **Flag:** a photograph is a rectangle with its own stars in it. Feather the edges, and do not draw the app's stars twice.
+- **Dropped:** zooming anywhere into a photographic survey (HiPS tiles).
+
+### Step 6. Real relief on the Moon and Mars (M)
 
 **What you see:** long true shadows creeping across craters at the terminator; a full Moon that brightens toward its centre the way the real one does.
 
-- Moon: 8k colour, heights at 16 to the degree (16× finer than now), a baked horizon map so crater rims cast real shadows, the opposition surge, earthshine on the night side.
-- Mars: MOLA heights. Mercury: MESSENGER heights (a 506 MB download to process, once).
+- Moon: 8k colour, heights at 16 to the degree (16× finer than now), a baked horizon map so crater rims cast real shadows, the opposition surge, earthshine on the night side. Both files confirmed on NASA's server.
+- Mars: MOLA heights (not re-checked: its server was outside the audit's list).
+- Where step 3's tiles show, this shading fades out (Open decision 7).
 - Fix found on the way: `moon-relief.webp` packs two numbers into one colour picture and loses fine detail; split it into two grey files as Earth's now are.
 
 ### Step 7. Rings, giants and their moons (L)
 
 **What you see:** Saturn's rings with real gaps and the right glow when backlit; Io, Europa, Ganymede, Callisto and Triton as photographed instead of flat colours.
 
-- Rings: opacity and shadow from the real light path through them; Cassini's measured ring profile at 10 km; a forward-scatter glow when the Sun is behind.
-- Moons: USGS mosaics. Honesty flags apply: Io's and Triton's are false colour, and four mosaics have sunlight baked in (details in `bodies-and-sky.md`).
+- Rings: opacity and shadow from the real light path through them; Cassini's measured ring profile at 10 km (both files confirmed, 5.2 MB and 0.9 MB); a forward-scatter glow when the Sun is behind.
+- Europa, Ganymede and Callisto: Treks tiles through the widened engine from step 3 (confirmed open to any website), not downloaded mosaics.
+- Io and Triton: USGS mosaics, since Treks has neither.
+- Honesty flags apply: Io's and Triton's are false colour, and four mosaics have sunlight baked in (details in `bodies-and-sky.md`).
 - Titan: a haze shell, since to the eye it is featureless.
 - Neptune: correct the colour (2024 work shows it pale, close to Uranus, not deep blue).
 - Haumea's measured ring. The Sun's granules at their real size.
 
-### Step 8. Earth alive (L)
+### Step 8. The aurora (S)
 
-**What you see:** the station where it really is right now, over real weather, with the aurora glowing at the poles.
+**What you see:** from the station, the aurora glowing at the poles as it is right now.
 
-- The station's real position from public orbit data (CelesTrak), with a small orbit calculation written in-house.
-- The aurora oval from NOAA's live forecast, drawn as a glow at 100 km.
-- Recent real clouds from GIBS (GOES GeoColor, about an hour old; or the daily satellite photo for the date shown).
-- A fuller atmosphere: precomputed scattering tables instead of the one-line model shipped today, if the simple model shows its limits.
-- Volumetric clouds are possible but costly on phones; a ready library exists but breaks rule 3 (Open decision 3).
+- The aurora oval from NOAA's live forecast, drawn as a glow at 100 km. The file is 919 KB (152 KB as sent), refreshed each minute, open to any website.
+- It exists only for the present moment. When the time shown is not now, draw none.
+- **Dropped by the audit:**
+  - *The station's real position.* The station is placed in daylight on purpose. The real one is in Earth's shadow for a third or more of each orbit and over ocean most of the time, so many visits would open on dark sea and fetch the 21 MB night tiles at once.
+  - *Live clouds.* NASA's GeoColor covers the Americas and the Pacific only: tiles over Europe, Africa and Asia come back blank. It is a picture of ground and cloud together, not cloud alone, at 136 to 500 KB a tile. The daily satellite photo is blank for today until the day is well under way.
+  - *Precomputed scattering tables and volumetric clouds.* The simple model has not shown its limits, and the clouds need a library that breaks rule 3.
 
 ### Step 9. Real spacecraft (M)
 
 **What you see:** NASA's own models of JWST, Hubble, Voyager, Cassini and Juno crossing the sky in YOLO mode, in place of simple shapes.
 
-- NASA's glTF models are 0.3 to 9 MB each, free to use, and three.js already ships the decoder.
+- NASA's glTF models are 0.3 to 9 MB each, free to use (sizes not re-checked in the audit).
+- The three.js already installed reads them, compressed shapes and WebP pictures included. Its decoder files (about 250 KB) must be copied into `public/`.
 - The space station: NASA's detailed model is 96 MB, too big to ship as it is; the small one has no textures. Keep the hand-built station unless a cut-down version of NASA's looks better (Open decision 5).
 
-### Step 10. Compressed textures (M, only if still needed)
+### Step 12. New ways in (S to M each, pick any)
 
-- KTX2 cuts graphics memory 4 to 8 times, which makes large maps safe on phones. three.js ships the decoder.
-- After steps 1 and 3 most big maps become small fallbacks, so this may not be needed. Decide then.
-
-### Step 11. WebGPU and true HDR (L, last)
-
-**What you see:** on an HDR screen (a recent MacBook or iPhone), stars and the Sun shine brighter than the page's white.
-
-- True HDR output only exists through three.js's WebGPU renderer. Confirmed in Chrome; Safari's support is disputed between Apple's notes and MDN, so it needs a test on a real device first.
-- It means rewriting every custom shader in three's node language, and three's own manual still calls that renderer experimental. So: a one-day spike first, and only after everything above.
-
-### Step 12. New ways in (M each, pick any)
-
-- **Point your phone at the sky:** the view follows the phone, using its motion sensors.
-- **VR:** stand inside the star field on a Quest or Vision Pro.
 - **Events as tour stops:** eclipses and moon-shadow transits on Jupiter on their real dates.
 - Small interface polish: the panel easing in, the photo crossfading in, the sky fading up on first load.
+
+### Parked
+
+Taken out of the order by the audit of 2026-12-15. Each can come back; the reason is beside it.
+
+- **Step 10, compressed textures.** After step 1 the big maps are small fallbacks, so there is nothing left for it to fix. If that changes, the three.js already installed ships the loader and decoder.
+- **Step 11, WebGPU and true HDR.** A rewrite of every custom shader for one effect on some screens, on a renderer three's own manual calls experimental. A one-day spike at most, and the three.js upgrade goes with it.
+- **Step 12's "point your phone at the sky" and VR.** New surfaces, not better pictures.
+- **Wide-gamut (Display P3) output.** Every custom shader would need its own conversion.
+- **Mercury's measured heights.** A 506 MB download, and Mercury gets photographed shadows from step 3's tiles anyway.
+- **From step 8:** the station's real position, live clouds, scattering tables, volumetric clouds (reasons in step 8).
+- **From step 5:** HiPS survey tiles.
 
 ## Open decisions
 
@@ -137,13 +192,15 @@ Each has a lean. Change any of them.
 | # | Decision | Lean | Why |
 |---|---|---|---|
 | 1 | May the page fetch tiles from NASA's servers at run time? | **Decided by Alex, 2026-12-15: yes, with the shipped maps as fallback** | It is the only route to sharp close views. The page still works if NASA is down, just softer |
-| 2 | Upgrade three.js r170 → r187? It changes the lockfile | **Yes, as its own small step before step 4** | Rated safe; needed for parts of step 4 and all of steps 10 and 11 |
+| 2 | Upgrade three.js r170 → r187? It changes the lockfile | **Not now. Only with the step 11 spike** (was: yes, before step 4) | The audit found r170 already has everything steps 2 to 9 use. Only true HDR needs the newer version. "Rated safe" was never tested against this app, and `tiles.js` leans on three's internals |
 | 3 | Allow new npm dependencies (a ready atmosphere and cloud library needs two)? | **No** | The hand-written model already shipped is close; the library also fixes its own frame of reference, which fights the app's |
 | 4 | Use non-commercial data (DSS2 sky survey, Gaia DR3 direct)? | **No. Share-alike (AT-HYG) yes** | The app already carries a share-alike star file; non-commercial terms sit badly on a portfolio |
 | 5 | Replace the hand-built station with NASA's model? | **Keep ours for now** | NASA's good one is 96 MB; revisit in step 9 |
-| 6 | Do the WebGPU rewrite at all? | **Spike first, decide after step 10** | Large rewrite for one effect on some screens |
+| 6 | Do the WebGPU rewrite at all? | **Parked** (was: spike first, decide after step 10) | Large rewrite for one effect on some screens |
+| 7 | Tiles carry photographed shadows; step 6 models moving ones. Which wins on a body that has both? | **Tiles close in, modelled relief far out, never both on one spot** | Close up, sharpness is what was missing. Far out, the creeping terminator shadows are the point. Two sets of shadows on one crater would be wrong |
 
 ## Log
 
+- **2026-12-15.** Plan audited and corrected. Tested live: every tile and data address steps 2 to 12 lean on, and each three.js feature against the installed r170. What changed: step 2 split in two, a phone test added, step 3 resized to L (the engine does not yet fit the other bodies, and their tiles have shadows baked in), step 4 cut down, step 5 split in three, step 8 cut to the aurora, steps 10 and 11 parked, open decision 2 reversed, open decision 7 added, and a build order set. Mars and Mercury sharpness corrected (326 m and 234 m, not 232 m and 166 m). Not tested: the three.js upgrade, the USGS and MOLA servers, NASA's model sizes, the Treks terms, a phone.
 - **2026-12-15.** Step 1 built: NASA tiles under the station, by day and by night. Alex said yes to open decision 1. Checked in a desktop browser at 1400×900 over the Bahamas, the Nile delta, New York by night, Germany and the edge of night. Not yet tested: a phone, with or without `?tiles`.
 - **2026-12-15.** Plan written. Earth part one shipped (`a71cd75`). Research files added. GIBS tiles tested by hand. Not yet tested: Earth's new maps on a phone.

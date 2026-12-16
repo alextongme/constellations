@@ -17,7 +17,7 @@ GPU cost with mipmaps: 8192×4096 RGBA 179 MB, R8 45 MB; 5760×2880 R8 22 MB; 40
 | Mars | SSS 8k cut to 4096 | Same `8k_mars.jpg` at 8192. Relief: MOLA MEGDR `megt90n000eb.img` (16 ppd, 5760×2880, 31.6 MB) or `megt90n000fb.img` (32 ppd, 126.6 MB), https://pds-geosciences.wustl.edu/missions/mgs/megdr.html, public domain (read the `.lbl` for byte order) | `RELIEF` under Minnaert `uK`. No horizon map (25° tilt) |
 | Jupiter | SSS 8k cut to 4096 | Nothing better. Source is Cassini PIA07782 (NASA/JPL/SSI), smallest features 120 km, about 3,700 real pixels round | Sub-texel streaks only |
 | Saturn globe, Uranus, Venus | SSS | As good as the data allows | None |
-| Saturn rings | 4096×1 strip, ad hoc `lit` | Keep SSS strip for colour. Optical depth: Cassini UVIS 10 km occultation profiles, https://pds-rings.seti.org/cassini/uvis/ (exact file and licence UNVERIFIED) | See section 3 |
+| Saturn rings | 4096×1 strip, ad hoc `lit` | Keep SSS strip for colour. Optical depth: Cassini UVIS 10 km occultation profiles, https://pds-rings.seti.org/cassini/uvis/ (file: `data-sources.md` section 8; licence UNVERIFIED) | See section 3 |
 | Neptune | SSS 2k, deep blue | Same map, colour corrected (see section 5) | None |
 | Pluto | 4096 colour | Add `Pluto_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif` (24888×12444 grey, 295 MB) as luma, and `..._Global_DEM_300m_Jul2017_16bit.tif` (591 MB, encounter hemisphere only). NASA/JHUAPL/SwRI/LPI | Sharper luma, `RELIEF` where measured |
 | Charon | 4096 | `Charon_NewHorizons_Global_Mosaic_300m_Jul2017_8bit.tif` (12693×6347, 77 MB), `..._DEM_...16bit.tif` (154 MB) | Same |
@@ -42,7 +42,7 @@ Björn Jónsson's maps are out: his page says "please do not place a copy of the
   - Bake to a cube map (6×1024²) in `textures.py`: no seam, no pole pinch.
   - `milkyWayFragment` becomes one lookup times `uStrength`. Cheaper than the two 5-octave `fbm` calls, and adds the Magellanic Clouds and M31.
   - Keep the procedural band as the fallback and cross-fade.
-  - Pillow cannot read EXR. `sips` lists EXR as readable (tone handling UNVERIFIED); otherwise a build-time `pip install OpenEXR`.
+  - Pillow cannot read EXR. **Tested 2026-12-15:** three's own `EXRLoader` (already in `node_modules`) reads the file in Node: 4096×2048, linear float, about a second. So a Node build step needs no new dependency. `sips` converts it but flattens it to 8 bits; do not use it.
   - ESA's own Gaia map is CC BY-SA 3.0 IGO: avoid.
 - **Stars, modelled from data.** In `starVertex` pass flux `10^(-0.4(m-6.5)) * uExposure`. In `starFragment` evaluate flux × PSF (Gaussian core plus an r⁻³ wing), in linear light, with a `1 - exp(-x)` shoulder per channel. Bright stars then clip to white cores with coloured halos.
 - **Shimmer.** `pointSize` clamps at 1.5 px, which flickers as the view drifts on 1× screens. Use a 3 px minimum with flux conserved.

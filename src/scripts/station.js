@@ -413,8 +413,6 @@ export function createStation(renderer, reduceMotion) {
     tDayTiles: { value: LEVELS.map(() => blank) },
     tNightTiles: { value: LEVELS.map(() => blank) },
   };
-  // Phones, with less memory to spare, go without them (?tiles tries them).
-  const tilesOn = window.matchMedia('(pointer: fine)').matches || new URLSearchParams(window.location.search).has('tiles');
   function tileSet(uniform, on, url) {
     if (!!tileSets[uniform] === on) return;
     if (on) {
@@ -431,8 +429,8 @@ export function createStation(renderer, reduceMotion) {
   function tiles(now) {
     const height = up.dot(sun); // the Sun's, at the point below
     const { tDayTiles: day, tNightTiles: night } = tileSets;
-    tileSet('tDayTiles', tilesOn && height > (day ? -0.4 : -0.3), dayTile);
-    tileSet('tNightTiles', tilesOn && height < (night ? 0.35 : 0.25), nightTile);
+    tileSet('tDayTiles', height > (day ? -0.4 : -0.3), dayTile);
+    tileSet('tNightTiles', height < (night ? 0.35 : 0.25), nightTile);
     for (const set of Object.values(tileSets)) if (set) set.update(under.x, under.y, now);
   }
 

@@ -226,6 +226,128 @@ const rings = /* glsl */ `
   }
 `;
 
+// The Sun's drawn surface, where the photograph does not reach. Sizes are
+// in radians on the Sun (1 is its radius, 696,000 km), as is px.
+const sunGlsl = /* glsl */ `
+  float wrapAngle(float a) { return a - 6.2831853 * floor((a + 3.1415927) / 6.2831853); }
+
+  // One sunspot, q from its centre (x west, y north), r its outer radius: a
+  // dark core (the umbra, about 10% of the quiet Sun's light, as in the
+  // photograph) inside a paler fringe (the penumbra, about 75%) of thin
+  // streaks pointing outward. The smallest, pores, are core alone. Returns
+  // the light left.
+  float sunspot(vec2 q, float r, float seed, float px) {
+    float d = length(q);
+    if (d > 1.5 * r + px) return 1.0;
+    vec2 dir = q / max(d, 1e-7);
+    float pore = step(r, 0.0024);
+    float outer = r * (1.0 + 0.3 * (noise(vec3(dir * 1.6, seed)) - 0.5));
+    float inner = mix(r * (0.42 + 0.16 * (noise(vec3(dir * 2.2, seed + 4.0)) - 0.5)), outer, pore);
+    float soft = max(px, 0.05 * r);
+    float spot = 1.0 - smoothstep(outer - soft, outer + soft, d);
+    float core = 1.0 - smoothstep(inner - soft, inner + soft, d);
+    // Streaks about 0.0011 apart with finer ones among them, each smoothed
+    // to its average before it is too fine to draw; a little darker inside.
+    float coarse = noise(vec3(dir * (r / 0.0011), d / r * 1.2 + seed)) - 0.5;
+    float fine = noise(vec3(dir * (r / 0.0005), d / r * 2.0 + seed + 9.0)) - 0.5;
+    float fringe = 0.8 + 0.5 * coarse * smoothstep(2.0, 4.0, 0.0011 / px) + 0.3 * fine * smoothstep(2.0, 4.0, 0.0005 / px);
+    fringe *= mix(0.88, 1.0, smoothstep(inner, outer, d));
+    return mix(1.0, mix(fringe, 0.1, core), spot);
+  }
+
+  // Sunspot groups in belts 4 to 24 degrees either side of the equator, as
+  // late in a cycle, each in its own cell 15 degrees of longitude by 10 of
+  // latitude, and few: a leading spot toward the way the Sun turns, a
+  // little nearer the equator (Joy's law), often a following one, and small
+  // spots and pores between. Most groups are small. Returns the light left
+  // and the faculae: bright patches round each group, which show toward the
+  // edge.
+  vec2 sunspots(vec3 p, float px) {
+    float lat = asin(clamp(p.y, -1.0, 1.0));
+    float band = floor((abs(lat) - 0.0698) / 0.17453);
+    if (band < 0.0 || band > 1.0) return vec2(1.0, 0.0);
+    float north = lat < 0.0 ? -1.0 : 1.0;
+    float lon = atan(p.z, p.x);
+    const float W = 0.2617994;
+    float i0 = floor((lon + 3.1415927) / W);
+    float light = 1.0;
+    float fac = 0.0;
+    // A group reaches at most 10 degrees from its cell's middle, so its own
+    // cell and the two beside it are all that need looking at.
+    for (int k = -1; k <= 1; k++) {
+      float i = mod(i0 + float(k), 24.0);
+      vec3 cell = vec3(i, band, north);
+      if (hash(cell + 0.5) > 0.09) continue;
+      float size = hash(cell + 3.7);
+      size *= size * size;
+      float lon0 = -3.1415927 + (i + 0.5 + 0.4 * (hash(cell + 5.1) - 0.5)) * W;
+      float lat0 = north * (0.0698 + (band + 0.5) * 0.17453 + 0.05 * (hash(cell + 7.3) - 0.5));
+      vec2 q = vec2(wrapAngle(lon - lon0) * cos(lat0), lat - lat0);
+      float span = mix(0.02, 0.13, size);
+      if (abs(q.x) > 0.5 * span + 0.06 || abs(q.y) > 0.062) continue;
+      float seed = i * 7.0 + band * 3.0 + north;
+      float big = mix(0.0025, 0.016, size) * mix(0.75, 1.15, hash(cell + 9.2));
+      light = min(light, sunspot(q - vec2(0.5 * span, -north * 0.1 * span), big, seed, px));
+      if (hash(cell + 11.4) > 0.35) {
+        float r = big * mix(0.35, 0.8, hash(cell + 13.6));
+        light = min(light, sunspot(q - vec2(-0.45 * span, north * 0.08 * span), r, seed + 20.0, px));
+      }
+      float small = 1.0 + 5.0 * size + 2.0 * hash(cell + 15.0);
+      for (int j = 0; j < 8; j++) {
+        float fj = float(j);
+        if (fj >= small) break;
+        vec3 c = cell + fj * 3.1 + 17.0;
+        vec2 at = vec2(hash(c) - 0.5, 0.35 * (hash(c + 1.3) - 0.5)) * span;
+        float h = hash(c + 2.7);
+        light = min(light, sunspot(q - at, mix(0.0007, 0.0024, h * h), seed + 40.0 + fj, px));
+      }
+      vec2 e = q / vec2(0.6 * span + 0.02, 0.025);
+      float mottle = smoothstep(0.45, 0.65, noise(p * 260.0 + cell));
+      fac = max(fac, exp(-dot(e, e)) * mix(0.4, mottle, smoothstep(2.0, 4.0, 0.0038 / px)));
+    }
+    return vec2(light, fac * smoothstep(0.7, 1.0, light));
+  }
+
+  // Granules: the tops of rising cells of hot gas, about 1,300 km across,
+  // bright in the middle with dark lanes between, about 10% either way and
+  // fainter toward the edge. Drawn only once they span a few pixels;
+  // farther out the surface is smooth, as in the photograph.
+  float granules(vec3 p, float px, float m) {
+    const float K = 530.0;
+    float fade = 1.0 - smoothstep(0.15, 0.3, K * px);
+    if (fade <= 0.0) return 0.0;
+    vec3 x = p * K;
+    // Bent, so the cells come out rounded rather than as straight-sided tiles.
+    x += 0.45 * (vec3(noise(x * 0.4), noise(x * 0.4 + 19.1), noise(x * 0.4 + 41.7)) - 0.5);
+    vec3 i = floor(x);
+    vec3 f = x - i;
+    float d1 = 9.0;
+    float d2 = 9.0;
+    float tone = 0.0;
+    for (int a = -1; a <= 1; a++) {
+      for (int b = -1; b <= 1; b++) {
+        for (int c = -1; c <= 1; c++) {
+          vec3 g = vec3(float(a), float(b), float(c));
+          vec3 o = vec3(hash(i + g), hash(i + g + 17.3), hash(i + g + 31.9));
+          vec3 r = g + o - f;
+          float d = dot(r, r);
+          if (d < d1) { d2 = d1; d1 = d; tone = o.x; } else if (d < d2) { d2 = d; }
+        }
+      }
+    }
+    d1 = sqrt(d1);
+    d2 = sqrt(d2);
+    // d2 - d1 is 0 on a lane and about 0.5 in a granule's middle: each
+    // granule brightens from its edge to its middle, and the lanes, at least
+    // a pixel wide, are darker in some places than others.
+    float edge = d2 - d1;
+    float rise = smoothstep(0.0, 0.4 + K * px, edge);
+    float depth = 0.7 + 0.6 * noise(x * 1.7 + 5.0);
+    float v = 0.13 * (rise - 0.65) * mix(depth, 1.0, rise) + 0.04 * (tone - 0.5);
+    return v * fade * (0.4 + 0.6 * m);
+  }
+`;
+
 const bodyVertex = /* glsl */ `
   uniform vec3 uInvScale2;
   varying vec3 vLocal;
@@ -259,14 +381,13 @@ const bodyFragment = /* glsl */ `
 #if STYLE == ${STAR}
   // The Sun's photograph (sun-photo.js): on or not, where it lies (the way
   // it faces, its right and up, in the Sun's own axes), the disc's radius
-  // over its width, and the finest drawn granules' size, past its own.
+  // over its width.
   uniform sampler2D tPhoto;
   uniform float uPhoto;
   uniform vec3 uPhotoE;
   uniform vec3 uPhotoR;
   uniform vec3 uPhotoU;
   uniform float uPhotoRadius;
-  uniform float uPhotoFine;
 #endif
   varying vec3 vLocal;
   varying vec3 vNormalW;
@@ -276,6 +397,9 @@ const bodyFragment = /* glsl */ `
   ${craterGlsl}
   ${toLinear}
   ${finish}
+#if STYLE == ${STAR}
+  ${sunGlsl}
+#endif
 
   void main() {
     vec3 p = normalize(vLocal);
@@ -298,25 +422,18 @@ const bodyFragment = /* glsl */ `
     // that neighbouring pixels skip has no sure way to pick its sharpness.)
     float shown = uPhoto * smoothstep(0.1, 0.25, dot(p, uPhotoE));
     vec2 at = 0.5 + uPhotoRadius * vec2(dot(p, uPhotoR), dot(p, uPhotoU));
-    col *= mix(1.0, texture2D(tPhoto, at).r * ${(255 / QUIET).toFixed(4)}, shown);
-    // Granules, fading out before they are too small to draw; on the
-    // photograph, only finer than it shows, and faint.
-    float grain = shown < 1.0 ? 0.35 * detail(p, 70.0, px) : 0.0;
-    float fine = shown > 0.0 ? 0.12 * detail(p, uPhotoFine, px) : 0.0;
-    col *= 1.0 + mix(grain, fine, shown);
-    // Sunspots come in groups, in the two belts either side of the equator:
-    // each a dark core in a paler fringe, with bright faculae round the
-    // group that show best toward the edge. Drawn only off the photograph.
+    float shot = texture2D(tPhoto, at).r * ${(255 / QUIET).toFixed(4)};
+    col *= mix(1.0, shot, shown);
+    // Off the photograph: sunspot groups and the faculae round them.
+    vec2 s = vec2(1.0, 0.0);
     if (shown < 1.0) {
-      float belt = smoothstep(0.08, 0.14, abs(p.y)) * (1.0 - smoothstep(0.5, 0.58, abs(p.y))) * (1.0 - shown);
-      float busy = fbm(p * 3.0 + 17.0); // where the groups are
-      float spot = fbm(p * 12.0 + 5.0) + 0.6 * (busy - 0.62);
-      float region = smoothstep(0.6, 0.66, busy) * belt;
-      float fringe = smoothstep(0.6, 0.63, spot) * region;
-      float core = smoothstep(0.67, 0.7, spot) * region;
-      col += vec3(1.0, 0.9, 0.75) * 0.3 * smoothstep(0.52, 0.62, busy) * belt * (1.0 - m) * (1.0 - m) * (1.0 - fringe);
-      col *= 1.0 - 0.38 * fringe - 0.5 * core;
+      s = sunspots(p, px);
+      col *= mix(1.0, s.x, 1.0 - shown);
+      col += vec3(1.0, 0.9, 0.75) * 0.25 * s.y * (1.0 - m) * (1.0 - m) * (1.0 - shown);
     }
+    // Granules everywhere once they are big enough to see (the photograph
+    // is too coarse to show them), but not in a spot, where they stop.
+    col *= 1.0 + granules(p, px, m) * smoothstep(0.7, 1.0, mix(s.x, shot, shown));
     // Its colours were set by eye as a screen's, so they are kept as they are.
     gl_FragColor = vec4(finish(toLinear(col)), 1.0);
     return;
@@ -1017,7 +1134,6 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       u.uPhotoR.value.set(...r);
       u.uPhotoU.value.set(...up);
       u.uPhotoRadius.value = radius;
-      u.uPhotoFine.value = 1.5 * radius * pics.photo.texture.image.width; // past its pixels
       u.uPhoto.value = 1;
     }
     if (pics.map) {
@@ -1075,7 +1191,6 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
           uPhotoR: { value: new THREE.Vector3() },
           uPhotoU: { value: new THREE.Vector3() },
           uPhotoRadius: { value: 0 },
-          uPhotoFine: { value: 0 },
         } : {}),
       },
       vertexShader: bodyVertex,

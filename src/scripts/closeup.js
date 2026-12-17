@@ -7,6 +7,7 @@ import { closeFade } from './close-fade.js';
 import { EARTH_SHELL, LEVELS, earthFragment, earthMaps, earthVertex } from './earth.js';
 import { finish, toLinear } from './finish.js';
 import { loadPicture } from './picture.js';
+import { PHONE, phoneFile } from './phone.js';
 import { TREKS, createTileMask, createTiles } from './tiles.js';
 import { BODY_TILES, bodyTilesGlsl, tileUrl, viewReach, wantedLevels } from './body-tiles.js';
 
@@ -872,13 +873,14 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   // A body's finer maps (MAPS in bodies.js: luma, tilt, horizon), fetched
   // once its photograph is on, so it shows without waiting for them (the
   // Moon's come to some 20 MB). Each goes into the material as it comes, in
-  // place of its stand-in: nothing is rebuilt or compiled.
+  // place of its stand-in: nothing is rebuilt or compiled. Phones go without
+  // luma and take the tilt and horizon at half size (phone.js).
   function finer(made) {
     const spec = MAPS[made.name] || {};
     const files = [];
-    if (spec.luma) files.push(['tLuma', spec.luma]);
-    if (spec.tilt) files.push(['tTiltEast', `${spec.tilt}-east.webp`], ['tTiltNorth', `${spec.tilt}-north.webp`]);
-    if (spec.horizon) for (const side of ['East', 'North', 'West', 'South']) files.push([`tSky${side}`, `${spec.horizon}-${side.toLowerCase()}.webp`]);
+    if (spec.luma && !PHONE) files.push(['tLuma', spec.luma]);
+    if (spec.tilt) files.push(['tTiltEast', phoneFile(`${spec.tilt}-east.webp`)], ['tTiltNorth', phoneFile(`${spec.tilt}-north.webp`)]);
+    if (spec.horizon) for (const side of ['East', 'North', 'West', 'South']) files.push([`tSky${side}`, phoneFile(`${spec.horizon}-${side.toLowerCase()}.webp`)]);
     for (const [uniform, file] of files) {
       load(file, 'grey').then((texture) => {
         if (!texture) return;
@@ -938,10 +940,11 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
 
   // NASA's tiles for a body that has them, once its map has loaded. They add
   // detail finer than its own maps (mapPx wide), and are fetched only where
-  // the screen needs more than its maps and heights give (fromPx).
+  // the screen needs more than its maps and heights give (fromPx). Not on
+  // phones (phone.js).
   function bodyTiles(name, map) {
     const t = BODY_TILES[name];
-    if (!t) return null;
+    if (!t || PHONE) return null;
     const spec = MAPS[name] || {};
     const mapPx = spec.px || map.image.width;
     const mask = createTileMask(t.levels.length, t.side);

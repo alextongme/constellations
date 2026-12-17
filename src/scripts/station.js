@@ -7,6 +7,7 @@ import { IN_MS, OUT_MS, flightTime } from './bodies.js';
 import { closeFade } from './close-fade.js';
 import { createTileMask, createTiles } from './tiles.js';
 import { EARTH_SHELL, LEVELS, earthFragment, earthMaps, earthVertex } from './earth.js';
+import { createAurora } from './aurora.js';
 
 // The space station's close-up: the station with Earth below, drawn over the
 // sky like the bodies' close-ups (closeup.js), and opened and left the same
@@ -434,7 +435,7 @@ export function createStation(renderer, reduceMotion) {
     for (const set of Object.values(tileSets)) if (set) set.update(under.x, under.y, now);
   }
 
-  let built = null; // { station, wings, earth }
+  let built = null; // { station, wings, earth, aurora }
   let orbit = null;
   let startMs = 0;
   let startReal = 0;
@@ -458,8 +459,11 @@ export function createStation(renderer, reduceMotion) {
     }));
     black.layers.set(1);
     earth.add(black);
+    // The aurora as it is now (aurora.js), a child of Earth, so it goes with it.
+    const aurora = createAurora(earthUniforms, earthVertex);
+    earth.add(aurora.mesh);
     scene.add(earth);
-    built = { station: group, wings, earth };
+    built = { station: group, wings, earth, aurora };
   }
 
   function dispose() {
@@ -629,6 +633,7 @@ export function createStation(renderer, reduceMotion) {
     lastUpdate = now;
     place(nowMs());
     tiles(now);
+    built.aurora.update(nowMs(), now);
     renderer.shadowMap.needsUpdate = true;
     if (move) stepFlight(now);
     else if (phase === 'on') {

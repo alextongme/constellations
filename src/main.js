@@ -223,6 +223,9 @@ function labelBack() {
   const name = inside ? 'Back to the sky' : 'Back to alextong.me';
   document.querySelector('.hud__back').setAttribute('aria-label', name);
   document.querySelector('.hud__back').title = name;
+  // The word says where the button goes: back inside the app while a panel
+  // is open, otherwise out to alextong.me.
+  document.querySelector('.hud__back-word').textContent = inside ? 'Back' : 'alextong.me';
 }
 document.addEventListener('click', (e) => {
   const back = e.target.closest && e.target.closest('.hud__back');

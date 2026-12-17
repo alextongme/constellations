@@ -946,7 +946,7 @@ kbd {
 @media (max-width: 640px) {
   .hud__bar { padding: 12px 16px; }
   .hud__title { font-size: 11px; letter-spacing: 0.14em; }
-  /* Back is the arrow alone here; its name stays "Back" for screen readers */
+  /* Back is the arrow alone here; its name stays for screen readers */
   .hud__lead { gap: 12px; }
   .hud__back { padding: 8px 12px; }
   .hud__back-word {

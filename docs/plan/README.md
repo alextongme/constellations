@@ -53,7 +53,7 @@ Set by the audit of 2026-12-15 (see the Log). Step numbers are kept from the fir
 | ~~2~~ | ~~Phone test~~ | S | Done 2026-12-16: tiles on for phones, bloom stays off |
 | ~~3~~ | ~~2b. The hitch when a dive starts~~ | M | Done 2026-12-16; passed Alex's iPhone check the same day |
 | 4 | 3. Tiles for Mars, Mercury and the Moon | L | Built 2026-12-16; waiting for Alex's check |
-| 5 | 4. Stars as light | M | |
+| 5 | 4. Stars as light | M | Built 2026-12-16; waiting for Alex's check |
 | 6 | 8. The aurora | S | |
 | 7 | 6. Real relief on the Moon and Mars | M | |
 | after | 5b, 5c, 7, 9, 12 | | Pick any |

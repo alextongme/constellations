@@ -15,7 +15,8 @@ repository is MIT.
 
 `public/textures/` is built by `scripts/textures.py` from these downloads,
 resized and saved as WebP (the Moon's heights turned into slopes; Earth's
-clouds, water and tilt each saved in grey).
+clouds, water and tilt each saved in grey). The `-phone.webp` files are
+smaller copies of some of them, made by `scripts/phone-maps.py`.
 
 - **Mercury, Venus, Earth, Mars, Jupiter, Saturn, Saturn's rings, Uranus, Neptune:**
   Solar System Scope, https://www.solarsystemscope.com/textures/ (`2k_mercury.jpg`,

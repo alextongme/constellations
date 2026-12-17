@@ -8,6 +8,7 @@ import { closeFade } from './close-fade.js';
 import { createTileMask, createTiles } from './tiles.js';
 import { EARTH_SHELL, LEVELS, earthFragment, earthMaps, earthVertex } from './earth.js';
 import { createAurora } from './aurora.js';
+import { PHONE } from './phone.js';
 
 // The space station's close-up: the station with Earth below, drawn over the
 // sky like the bodies' close-ups (closeup.js), and opened and left the same
@@ -427,7 +428,9 @@ export function createStation(renderer, reduceMotion) {
   }
   // Each set comes and goes a little past the edge of night, so it is ready
   // before its side is seen: the ground in view reaches 20° from the point below.
+  // Phones go without (phone.js): the shipped maps show.
   function tiles(now) {
+    if (PHONE) return;
     const height = up.dot(sun); // the Sun's, at the point below
     const { tDayTiles: day, tNightTiles: night } = tileSets;
     tileSet('tDayTiles', height > (day ? -0.4 : -0.3), dayTile);

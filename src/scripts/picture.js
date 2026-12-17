@@ -5,17 +5,28 @@ import * as THREE from 'three';
 // An <img> handed to WebGL is decoded on the main thread at the moment of
 // upload, and all of it goes to the graphics card in one call: the station's
 // five 8192-wide maps froze the screen for 1.7 s mid-flight. Here the picture
-// is decoded off the main thread (createImageBitmap, asked for nothing more:
-// in Chrome any option, even the flip, adds a pass on the main thread of up
-// to 50 ms an 8192-wide map), then sent up one band of rows a frame. Each band
-// goes to a small staging texture (WebGL 2's UNPACK_SKIP_ROWS picks it out of
-// the whole picture, so nothing is cut or copied) and is then copied into
-// place upside down by the graphics card (blitFramebuffer), which is the flip
-// three.js would have done. The smaller copies (mipmaps) are made once, after
-// the last band. Same pixels, same size, same storage format as three.js
-// gives an <img>. The maps carry no colour profile and no alpha, so the
-// decoder's defaults leave their pixels alone; a picture with alpha (the
-// rings) asks the decoder not to premultiply, as three.js would.
+// is decoded off the main thread and sent up one band of rows a frame. The
+// smaller copies (mipmaps) are made once, after the last band. Same pixels,
+// same size, same storage format as three.js gives an <img>.
+//
+// Most pictures go through a worker (picture-worker.js), which decodes the
+// picture and hands it back a band at a time as plain bytes, already turned
+// over as three.js lays a picture out. Bytes cost only their own size to
+// send. A decoded picture does not: Safari's engine (WebKit, every iPhone
+// browser) reads all of one on every upload, however few rows are sent, so
+// 8 rows of an 8192-wide map took some 30 ms, and a phone spent most of a
+// flight sending maps.
+//
+// A picture with alpha (the rings), or any picture where there is no worker
+// or it fails, goes the older way: decoded here (createImageBitmap, asked for
+// nothing more: in Chrome any option, even the flip, adds a pass on the main
+// thread of up to 50 ms an 8192-wide map), each band sent to a small staging
+// texture (WebGL 2's UNPACK_SKIP_ROWS picks it out of the whole picture, so
+// nothing is cut or copied) and then copied into place upside down by the
+// graphics card (blitFramebuffer), which is the flip three.js would have
+// done. The maps carry no colour profile and no alpha, so the decoder's
+// defaults leave their pixels alone; a picture with alpha asks the decoder
+// not to premultiply, as three.js would.
 //
 // The decoded copy is let go once the graphics card has it (five 8192-wide
 // maps would hold some 600 MB). The file is kept, so if the browser drops the
@@ -32,12 +43,18 @@ import * as THREE from 'three';
 // colour pictures, which go into sRGB storage, took some 7 ns a pixel and
 // one-channel data some 1.2 ns; with the processor slowed four times, as a
 // stand-in for a phone, data took 7 ns and colour under 1. So each band is
-// timed, and the next one sized from what the last ones cost.
+// timed, and the next one sized from what the last ones cost. Bands of bytes
+// are timed apart from bands of a decoded picture.
 const BAND_MS = 6;
-const nsPerPixel = { colour: 7, data: 1.2 }; // a first guess, then learned
+const nsPerPixel = { colour: 7, data: 1.2, colourBytes: 1.5, dataBytes: 0.5 }; // a first guess, then learned
 const live = new Map(); // texture -> { blob, colour, alpha }
-const queue = []; // { texture, bitmap, kind, y, rows (the last band's), done }
+// Each job is a picture on its way up: { texture, kind, rows (the last
+// band's), done }, and either bitmap and y (the next row to send), or worker,
+// width, height, next (the next row to ask for), sent (rows sent so far) and
+// bands (those come back from the worker, not yet sent).
+const queue = [];
 let watching = null;
+const workers = typeof Worker !== 'undefined' && typeof OffscreenCanvas !== 'undefined';
 
 function decode(blob, colour, alpha) {
   if (!alpha) return createImageBitmap(blob);
@@ -82,78 +99,177 @@ function dropStages(gl) {
 }
 
 function finish(job) {
-  job.bitmap.close();
-  queue.shift();
+  if (job.worker) job.worker.terminate();
+  else job.bitmap.close();
+  const at = queue.indexOf(job);
+  if (at >= 0) queue.splice(at, 1);
   job.done();
 }
 
-// One band a frame. The decoded picture's first row is its top, which
-// three.js puts at the texture's last row: the band of rows y.. goes to the
-// rows that end at height - y, turned over.
+// How many rows the next band should be: about BAND_MS, at most double the
+// last band (a cheap reading may be the graphics process still busy), and
+// never more than the staging texture holds.
+function bandRows(job, width, left) {
+  const want = Math.max(8, Math.round((BAND_MS * 1e6) / nsPerPixel[job.kind] / width));
+  return Math.min(left, want, STAGE_ROWS, job.rows * 2 || want);
+}
+
+// A call can return before the work is done (the graphics process queues
+// it), so a reading near zero is not believed outright.
+function learn(kind, start, pixels) {
+  const took = ((performance.now() - start) * 1e6) / pixels;
+  nsPerPixel[kind] = Math.max(0.3, 0.5 * nsPerPixel[kind] + 0.5 * took);
+}
+
+// One band a frame, from the first picture that has one ready. The decoded
+// picture's first row is its top, which three.js puts at the texture's last
+// row: the band of rows y.. goes to the rows that end at height - y, turned
+// over.
 function pump(renderer) {
   const gl = renderer.getContext();
   if (gl.isContextLost() || !queue.length) return;
-  const job = queue[0];
-  const handle = renderer.properties.get(job.texture).__webglTexture;
-  if (!handle) finish(job); // disposed before it was all sent
-  else {
-    const { bitmap, y, kind } = job;
-    const { width, height } = bitmap;
-    const want = Math.max(8, Math.round((BAND_MS * 1e6) / nsPerPixel[kind] / width));
-    const rows = Math.min(height - y, want, STAGE_ROWS, job.rows * 2 || want); // at most double the last band
-    job.rows = rows;
-    const [internal, format] = storage(gl, job.texture);
-    const st = stage(gl, internal, width);
-    const { state } = renderer;
-    state.bindTexture(gl.TEXTURE_2D, st.texture);
-    const start = performance.now();
-    // three.js leaves its own flip and premultiply switched on. Chrome ignores
-    // them for a decoded picture; WebKit (Safari, every iPhone browser) obeys
-    // them, so each band came from the far end of the picture, upside down.
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, rows, format, gl.UNSIGNED_BYTE, bitmap);
-    gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
-    const took = ((performance.now() - start) * 1e6) / (width * rows);
-    // A call can return before the work is done (the graphics process queues
-    // it), so a reading near zero is not believed outright.
-    nsPerPixel[kind] = Math.max(0.3, 0.5 * nsPerPixel[kind] + 0.5 * took);
-    if (!draw) draw = gl.createFramebuffer();
-    state.bindFramebuffer(gl.READ_FRAMEBUFFER, st.read);
-    if (!st.bound) {
-      gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, st.texture, 0);
-      st.bound = true;
-    }
-    state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, draw);
-    gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, handle, 0);
-    gl.blitFramebuffer(0, 0, width, rows, 0, height - y, width, height - y - rows, gl.COLOR_BUFFER_BIT, gl.NEAREST);
-    gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
-    state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
-    state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
-    job.y += rows;
-    if (job.y >= height) {
-      state.bindTexture(gl.TEXTURE_2D, handle);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      finish(job);
-    }
-  }
+  const handle = (job) => renderer.properties.get(job.texture).__webglTexture;
+  for (const job of [...queue]) if (!handle(job)) finish(job); // disposed before it was all sent
+  const job = queue.find((j) => !j.worker || j.bands.length);
+  if (job) (job.worker ? sendBytes : sendRows)(renderer, gl, job, handle(job));
   if (queue.length) requestAnimationFrame(() => pump(renderer));
   else dropStages(gl);
+}
+
+// three.js leaves its own flip and premultiply switched on. Chrome ignores
+// them for a decoded picture; WebKit (Safari, every iPhone browser) obeys
+// them, so each band came from the far end of the picture, upside down.
+function plainUnpack(gl) {
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+}
+
+// A band of bytes from the worker, already turned over: straight into place.
+function sendBytes(renderer, gl, job, handle) {
+  const { width, height } = job;
+  const { y, rows, bytes } = job.bands.shift();
+  const [, format] = storage(gl, job.texture);
+  renderer.state.bindTexture(gl.TEXTURE_2D, handle);
+  plainUnpack(gl);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); // grey rows are any number of bytes long
+  gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+  gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+  gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, 0);
+  const start = performance.now();
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, height - y - rows, width, rows, format, gl.UNSIGNED_BYTE, bytes);
+  learn(job.kind, start, width * rows);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+  job.sent += rows;
+  if (job.sent >= height) {
+    gl.generateMipmap(gl.TEXTURE_2D);
+    finish(job);
+  } else ask(job);
+}
+
+// A band of a decoded picture: to the staging texture, then copied into place.
+function sendRows(renderer, gl, job, handle) {
+  const { bitmap, y, kind } = job;
+  const { width, height } = bitmap;
+  const rows = bandRows(job, width, height - y);
+  job.rows = rows;
+  const [internal, format] = storage(gl, job.texture);
+  const st = stage(gl, internal, width);
+  const { state } = renderer;
+  state.bindTexture(gl.TEXTURE_2D, st.texture);
+  const start = performance.now();
+  plainUnpack(gl);
+  gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, width, rows, format, gl.UNSIGNED_BYTE, bitmap);
+  gl.pixelStorei(gl.UNPACK_SKIP_ROWS, 0);
+  learn(kind, start, width * rows);
+  if (!draw) draw = gl.createFramebuffer();
+  state.bindFramebuffer(gl.READ_FRAMEBUFFER, st.read);
+  if (!st.bound) {
+    gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, st.texture, 0);
+    st.bound = true;
+  }
+  state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, draw);
+  gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, handle, 0);
+  gl.blitFramebuffer(0, 0, width, rows, 0, height - y, width, height - y - rows, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+  gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
+  state.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+  state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+  job.y += rows;
+  if (job.y >= height) {
+    state.bindTexture(gl.TEXTURE_2D, handle);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    finish(job);
+  }
+}
+
+// Asks the worker for the next band, sized from what the last ones cost, so
+// it is cut while the frame before sends. At most two bands wait.
+function ask(job) {
+  if (job.asking || job.next >= job.height || job.bands.length > 1) return;
+  const rows = bandRows(job, job.width, job.height - job.next);
+  job.rows = rows;
+  job.asking = true;
+  job.worker.postMessage({ y: job.next, rows });
+  job.next += rows;
+}
+
+function prepare(renderer, texture, width, height) {
+  texture.image = { width, height };
+  texture.source.dataReady = false;
+  texture.needsUpdate = true;
+  renderer.initTexture(texture);
+}
+
+function enqueue(renderer, job) {
+  queue.push(job);
+  if (queue.length === 1) requestAnimationFrame(() => pump(renderer));
 }
 
 // three.js sizes the storage (its own format, sRGB or not), and sends nothing
 // itself: dataReady false. Then the bands follow, one a frame.
 function send(renderer, texture, bitmap, colour) {
-  texture.image = { width: bitmap.width, height: bitmap.height };
-  texture.source.dataReady = false;
-  texture.needsUpdate = true;
-  renderer.initTexture(texture);
-  return new Promise((done) => {
-    queue.push({ texture, bitmap, kind: colour ? 'colour' : 'data', y: 0, rows: 0, done });
-    if (queue.length === 1) requestAnimationFrame(() => pump(renderer));
+  prepare(renderer, texture, bitmap.width, bitmap.height);
+  return new Promise((done) => enqueue(renderer, { texture, bitmap, kind: colour ? 'colour' : 'data', y: 0, rows: 0, done }));
+}
+
+// The same through the worker. Rejects if the worker fails, at any point:
+// the picture is then sent the older way, from the start.
+function sendThroughWorker(renderer, texture, blob, colour, still) {
+  return new Promise((done, fail) => {
+    const worker = new Worker(new URL('./picture-worker.js', import.meta.url), { type: 'module' });
+    const job = { texture, worker, kind: colour ? 'colourBytes' : 'dataBytes', rows: 0, done, width: 0, height: 0, next: 0, sent: 0, bands: [], asking: false };
+    const failed = () => {
+      worker.terminate();
+      const at = queue.indexOf(job);
+      if (at >= 0) queue.splice(at, 1);
+      fail();
+    };
+    worker.onerror = failed;
+    worker.onmessage = ({ data }) => {
+      if (data.error) return failed();
+      if (data.bytes) {
+        job.asking = false;
+        job.bands.push(data);
+        return ask(job);
+      }
+      if (!still()) return finish(job); // dropped while it was decoded
+      job.width = data.width;
+      job.height = data.height;
+      prepare(renderer, texture, data.width, data.height);
+      enqueue(renderer, job);
+      ask(job);
+    };
+    worker.postMessage({ blob, grey: texture.format === THREE.RedFormat });
   });
+}
+
+// Sends a picture's file up to its texture, through the worker if it can.
+// still() says whether the texture is still wanted once it is decoded.
+function upload(renderer, texture, blob, colour, alpha, still = () => true) {
+  const decoded = () => decode(blob, colour, alpha).then((bitmap) => (still() ? send(renderer, texture, bitmap, colour) : bitmap.close()));
+  if (alpha || !workers) return decoded();
+  return sendThroughWorker(renderer, texture, blob, colour, still).catch(decoded);
 }
 
 function watch(renderer) {
@@ -165,29 +281,24 @@ function watch(renderer) {
   });
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     for (const [texture, { blob, colour, alpha }] of live) {
-      decode(blob, colour, alpha).then((bitmap) => (live.has(texture) ? send(renderer, texture, bitmap, colour) : bitmap.close()), () => {});
+      upload(renderer, texture, blob, colour, alpha, () => live.has(texture)).catch(() => {});
     }
   });
 }
 
 export function loadPicture(renderer, url, { colour = true, alpha = false, setup } = {}) {
   watch(renderer);
-  let file;
   return fetch(url)
     .then((answer) => {
       if (!answer.ok) throw new Error(`${url} ${answer.status}`);
       return answer.blob();
     })
-    .then((blob) => {
-      file = blob;
-      return decode(blob, colour, alpha);
-    })
-    .then(async (bitmap) => {
+    .then(async (blob) => {
       const texture = new THREE.Texture();
       if (colour) texture.colorSpace = THREE.SRGBColorSpace;
       if (setup) setup(texture);
-      await send(renderer, texture, bitmap, colour);
-      live.set(texture, { blob: file, colour, alpha });
+      await upload(renderer, texture, blob, colour, alpha);
+      live.set(texture, { blob, colour, alpha });
       texture.addEventListener('dispose', () => live.delete(texture));
       return texture;
     })

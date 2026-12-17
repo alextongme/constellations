@@ -3,6 +3,7 @@ import { EARTH_KM } from './station-data.js';
 import { SIDE, tilesAround } from './tiles.js';
 import { finish } from './finish.js';
 import { loadPicture } from './picture.js';
+import { PHONE, phoneFile } from './phone.js';
 
 // Earth as drawn up close: under the space station (station.js) and as a
 // body of its own (closeup.js). The two share one shader and one copy of the
@@ -259,12 +260,13 @@ export function earthMaps(renderer) {
     texture.needsUpdate = true;
     return texture;
   };
-  // uniform: [file, in colour, what stands in for it]
+  // uniform: [file, in colour, what stands in for it]. Phones take the day,
+  // clouds and water at 4096 wide (phone.js); the night is 4096 already.
   const MAPS = {
-    tDay: ['earth.webp', true, [39, 63, 97]],
-    tClouds: ['earth-clouds.webp', false, [0, 0, 0]],
+    tDay: [phoneFile('earth.webp'), true, [39, 63, 97]],
+    tClouds: [phoneFile('earth-clouds.webp'), false, [0, 0, 0]],
     tNight: ['earth-night.webp', true, [0, 0, 0]],
-    tWater: ['earth-water.webp', false, [0, 0, 0]],
+    tWater: [phoneFile('earth-water.webp'), false, [0, 0, 0]],
     tTiltEast: ['earth-tilt-east.webp', false, [128, 128, 128]],
     tTiltSouth: ['earth-tilt-south.webp', false, [128, 128, 128]],
   };
@@ -275,8 +277,7 @@ export function earthMaps(renderer) {
     if (loading) return loading;
     // The ground's tilt is two more big pictures, for a faint effect: phones,
     // with less memory to spare, go without (as they do without the glow).
-    const roomy = window.matchMedia('(pointer: fine)').matches;
-    const wanted = Object.entries(MAPS).filter(([uniform]) => roomy || !uniform.startsWith('tTilt'));
+    const wanted = Object.entries(MAPS).filter(([uniform]) => !PHONE || !uniform.startsWith('tTilt'));
     loading = Promise.all(wanted.map(([uniform, [file, colour]]) => loadPicture(renderer, `${import.meta.env.BASE_URL}textures/${file}`, {
       colour,
       setup(texture) {

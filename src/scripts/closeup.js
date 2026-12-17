@@ -6,7 +6,8 @@ import { BODIES, IN_MS, MAPS, MOONS, OUT_MS, RING_SPAN_KM, axes, daysFromJ2000, 
 import { closeFade } from './close-fade.js';
 import { EARTH_SHELL, LEVELS, earthFragment, earthMaps, earthVertex } from './earth.js';
 import { loadPicture } from './picture.js';
-import { createTileMask } from './tiles.js';
+import { TREKS, createTileMask, createTiles } from './tiles.js';
+import { BODY_TILES, bodyTilesGlsl, tileUrl, viewReach, wantedLevels } from './body-tiles.js';
 
 // The close-up: one body at the middle of its own small scene, drawn over
 // the sky. Lengths are in the body's equator radius. The camera arrives from
@@ -595,11 +596,16 @@ const mapFragment = /* glsl */ `
     vec3 v = normalize(cameraPosition - vPosW);
     vec2 uv = vec2(vUv.x + uShift, vUv.y);
     vec3 ground = texture2D(tMap, uv).rgb;
+    float sharp = 0.0; // how far NASA's tiles have taken over from the map
+  #ifdef TILES
+    ground *= tileDetail(p, sharp); // body-tiles.js
+  #endif
 
   #ifdef RELIEF
     // Real mountains and crater walls: the ground's slope to the east and
-    // the north tilts the normal, so the low Sun shades them.
-    vec2 slope = (texture2D(tRelief, uv).rg - 0.50196) / 0.99608 * float(RELIEF);
+    // the north tilts the normal, so the low Sun shades them. Where the
+    // tiles show, their photographed shadows stand in (open decision 7).
+    vec2 slope = (texture2D(tRelief, uv).rg - 0.50196) / 0.99608 * float(RELIEF) * (1.0 - sharp);
     vec3 east = normalize(vec3(p.z, 0.0, -p.x) + 1e-6);
     vec3 north = cross(p, east);
     n = normalize(uTurn * (normalize(p - slope.x * east - slope.y * north) * sqrt(uInvScale2)));
@@ -698,7 +704,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   const v = new THREE.Vector3();
 
   let prepared = null; // the body built during the turn before a dive, not yet opened
-  let body = null; // { name, R, mesh, uniforms, moons, extras, earth, startMs, startReal, speed, frame }
+  let body = null; // { name, R, mesh, uniforms, moons, extras, earth, clockMs, clockReal, speed, openDist, frame }
   let move = null; // the camera's flight in or out
   let phase = 'off';
   let fadeFrom = 1; // where the sky's fade stood when the flight out began
@@ -765,14 +771,17 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
 
   // k and j: the squash at the pole and along the equator. rings: the ring
   // map and its span, for the shadow they cast.
-  function mapMaterial(spec, pics, { k = 1, j = 1, soft = 0, rings = null, span = null, moons = noMoons } = {}) {
+  // tiles: NASA's tiles over the map (body-tiles.js), or null.
+  function mapMaterial(spec, pics, { k = 1, j = 1, soft = 0, rings = null, span = null, moons = noMoons, tiles = null } = {}) {
     return new THREE.ShaderMaterial({
       defines: {
         ...(spec.k ? {} : { DUSTY: 1 }),
         ...(pics.relief ? { RELIEF: RELIEF_STEEP } : {}),
         ...(rings ? { RINGED: 1 } : {}),
+        ...(tiles ? { TILES: 1 } : {}),
       },
       uniforms: {
+        ...(tiles ? { tTiles: { value: tiles.set.textures }, tTileMask: { value: tiles.mask }, uUnder: { value: tiles.under } } : {}),
         tMap: { value: pics.map },
         uShift: { value: (spec.centre || 0) / 360 },
         tRelief: { value: pics.relief || null },
@@ -789,8 +798,17 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
         uMoons: { value: moons },
       },
       vertexShader: mapVertex,
-      fragmentShader: mapFragment,
+      fragmentShader: tiles ? mapFragment.replace('void main() {', `${tiles.glsl}\n  void main() {`) : mapFragment,
     });
+  }
+
+  // NASA's tiles for a body that has them, once its map has loaded.
+  function bodyTiles(name, map) {
+    const t = BODY_TILES[name];
+    if (!t) return null;
+    const mask = createTileMask(t.levels.length, t.side);
+    const set = createTiles(renderer, { levels: t.levels, url: tileUrl(t.layer), mask, channel: 0, grid: TREKS, side: t.side, grey: true });
+    return { set, mask, under: new THREE.Vector2(), levels: t.levels, mapPx: map.image.width, glsl: bodyTilesGlsl(t, map.image.width) };
   }
 
   // Swap the drawn surfaces for the photographs that loaded.
@@ -803,8 +821,9 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     const span = new THREE.Vector2(RING_SPAN_KM[0] / b.eq, (RING_SPAN_KM[1] - RING_SPAN_KM[0]) / b.eq);
     if (pics.map) {
       const air = LOOKS[made.name].air;
+      made.tiles = bodyTiles(made.name, pics.map);
       swap(made.mesh, mapMaterial(MAPS[made.name], pics, {
-        k: b.polar / b.eq, j: (b.eq2 || b.eq) / b.eq, soft: air ? air.soft : 0, rings: pics.rings, span, moons: shadowers,
+        k: b.polar / b.eq, j: (b.eq2 || b.eq) / b.eq, soft: air ? air.soft : 0, rings: pics.rings, span, moons: shadowers, tiles: made.tiles,
       }));
     }
     if (pics.rings && made.ring) {
@@ -1014,6 +1033,10 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       o.removeFromParent();
     }
     for (const { el } of body.moons) el.remove();
+    if (body.tiles) {
+      body.tiles.set.dispose();
+      body.tiles.mask.dispose();
+    }
     for (const s of shadowers) s.set(0, 0, 0, 0);
     if (pending && pending.name === body.name) pending = null;
     body = null;
@@ -1029,7 +1052,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     return 1 / Math.tan(Math.max(truly, dot));
   }
 
-  const nowMs = () => (body ? body.startMs + (performance.now() - body.startReal) * body.speed : 0);
+  const nowMs = () => (body ? body.clockMs : 0);
   const earthDir = (ms) => toScene(seenFrom(body.name, new Date(ms)).earth).normalize();
 
   // The way to come in so the day side faces the camera: Earth's side if that
@@ -1072,13 +1095,14 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   function open(name, skyMs, fov, height) {
     if (prepared !== name) prepare(name, skyMs);
     prepared = null;
-    body.startMs = skyMs;
-    body.startReal = performance.now();
+    body.clockMs = skyMs;
+    body.clockReal = performance.now();
     body.speed = reduceMotion.matches ? 0 : speedUp(name);
     body.skyFov = fov;
     controls.enabled = false;
     controls.minDistance = (name === 'Sun' ? 1.6 : 1.25) + body.offset;
     const near = body.frame / Math.sin(FOV * 0.3 * RAD);
+    body.openDist = near;
     controls.maxDistance = Math.max(near * 4, body.reach * 4);
     const dir = earthDir(skyMs);
     camera.position.copy(dir).multiplyScalar(skyDistance(skyMs, fov, height));
@@ -1141,6 +1165,52 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     }
   }
 
+  // NASA's tiles round the point below the camera: the levels as sharp as
+  // the screen asks for there, out to the edge of the view and a little past
+  // it. None on the way out, and none new while a drag, its glide or a zoom
+  // carries the view on faster than a tile could arrive.
+  const toUnder = new THREE.Vector3();
+  const onBody = new THREE.Vector3();
+  // Whether a tile is on screen, or nearly: its middle (u, v on the map) on
+  // the side facing the camera, and within the view once a margin for half
+  // the tile (half, as an angle from the centre) and a little more is added.
+  function tileSeen(u, v, half, horizon, tanY, aspect, height) {
+    const phi = u * 2 * Math.PI;
+    const theta = (1 - v) * Math.PI;
+    onBody.set(-Math.cos(phi) * Math.sin(theta), Math.cos(theta), Math.sin(phi) * Math.sin(theta));
+    if (onBody.dot(toUnder) < Math.cos(Math.min(Math.PI, horizon + half))) return false;
+    onBody.applyMatrix4(body.mesh.matrixWorld).project(camera);
+    const across = half / (height * tanY); // half the tile, as a share of half the view's height
+    return Math.abs(onBody.x) < 1.1 + across / aspect && Math.abs(onBody.y) < 1.1 + across;
+  }
+  function tilesNow(now, size, inset) {
+    const { tiles } = body;
+    const dist = camP.length();
+    const height = Math.max(dist - 1, 1e-4);
+    const was = tiles.was || { at: now, under: camP.clone().normalize(), height, pace: 0 };
+    toUnder.copy(camP).divideScalar(dist);
+    tiles.under.set(((Math.atan2(toUnder.z, -toUnder.x) / (2 * Math.PI)) % 1 + 1) % 1, 1 - Math.acos(THREE.MathUtils.clamp(toUnder.y, -1, 1)) / Math.PI);
+    const tanY = Math.tan((camera.fov * RAD) / 2);
+    const need = (size.h * renderer.getPixelRatio()) / (2 * tanY * height); // pixels per radian
+    const want = phase === 'out' ? [] : wantedLevels(tiles.levels, need, tiles.mapPx);
+    const aspect = size.w / size.h;
+    const reach = viewReach(dist, tanY * aspect, tanY);
+    const horizon = Math.acos(1 / dist);
+    body.mesh.updateMatrixWorld();
+    // How fast the view moves: across the ground, in reaches (about half
+    // the view) a second, or in or out, in halvings of the height a second;
+    // smoothed.
+    const dt = Math.max(1e-3, (now - was.at) / 1000);
+    const pace = Math.max(toUnder.angleTo(was.under) / reach, Math.abs(Math.log2(height / was.height))) / dt;
+    was.pace += (pace - was.pace) * Math.min(1, dt / 0.15);
+    was.at = now;
+    was.under.copy(toUnder);
+    was.height = height;
+    tiles.was = was;
+    const sees = (u, v, half) => tileSeen(u, v, half, horizon, tanY, aspect, height);
+    tiles.set.update(tiles.under.x, tiles.under.y, now, { want, sees, moving: was.pace > 1 });
+  }
+
   // How far into the close-up the view is, 0 to 1: the sky's labels and
   // lines fade as it grows.
   const fade = () => closeFade(phase, move, fadeFrom);
@@ -1162,6 +1232,13 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     }
     if (!body) return; // the flight out just ended
 
+    // The clock runs fast, and slower the closer the camera is than where it
+    // lands, so the ground crosses the screen at the same pace at any height
+    // (and NASA's tiles can keep up with it).
+    const real = performance.now();
+    const height = Math.max(0, camera.position.distanceTo(body.mesh.position) - 1);
+    body.clockMs += (real - body.clockReal) * body.speed * Math.min(1, height / (body.openDist - 1));
+    body.clockReal = real;
     const ms = nowMs();
     const ax = axes(body.name, daysFromJ2000(ms));
     basis.makeBasis(toScene(ax.x), toScene(ax.z), toScene(ax.y).negate());
@@ -1204,6 +1281,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     camP.copy(camera.position).sub(body.mesh.position).applyQuaternion(turnBack).multiply(body.invS);
+    if (body.tiles) tilesNow(now, size, inset);
 
     const perPixel = (2 * Math.tan((camera.fov * RAD) / 2)) / size.h;
     const show = fade();

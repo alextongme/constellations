@@ -5,7 +5,7 @@ import {
   EQ_TO_GAL, MAG, ABSMAG, CI, NO_DIST, SPACE_SCALE,
   equatorialToScene, starColor, starPositions, unitFromRaDec, SKY_RADIUS,
 } from './sky.js';
-import { DWARF_PLANETS, PLANETS, VALID_FROM, VALID_TO, moonOn, planetsOn, seenFrom, sunOn } from './planets.js';
+import { DWARF_PLANETS, PLANETS, VALID_FROM, VALID_TO, lambertPhase, moonOn, planetsOn, seenFrom, sunOn } from './planets.js';
 import { IN_MS, OUT_MS, flightTime } from './bodies.js';
 import { STATION } from './station-data.js';
 import { createVisitors } from './visitors.js';
@@ -221,6 +221,7 @@ const moonVertex = /* glsl */ `
 const moonFragment = /* glsl */ `
   uniform vec3 uSun; // the Sun's direction, in the disc's own axes
   uniform float uFade;
+  uniform float uShine; // Earth's light on the night side: 1 at full Earth (new Moon), none at full Moon
   varying vec2 vUv;
   ${toLinear}
   ${finish}
@@ -233,7 +234,7 @@ const moonFragment = /* glsl */ `
     vec3 n = vec3(p, sqrt(max(0.0, 1.0 - r * r)));
     float mu0 = max(dot(n, uSun), 0.0);
     float lit = clamp(2.0 * mu0 / (mu0 + n.z + 0.001), 0.0, 1.0);
-    vec3 colour = mix(toLinear(vec3(0.03, 0.035, 0.05)), toLinear(vec3(0.95, 0.93, 0.88)), lit);
+    vec3 colour = mix(toLinear(vec3(0.03, 0.035, 0.05)) * uShine, toLinear(vec3(0.95, 0.93, 0.88)), lit);
     gl_FragColor = vec4(finish(colour), edge * uFade);
   }
 `;
@@ -457,7 +458,7 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
   trails.frustumCulled = false;
   scene.add(trails);
 
-  const moonUniforms = { uSun: { value: new THREE.Vector3() }, uFade: { value: 1 } };
+  const moonUniforms = { uSun: { value: new THREE.Vector3() }, uFade: { value: 1 }, uShine: { value: 1 } };
   const moon = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
     uniforms: moonUniforms,
     vertexShader: moonVertex,
@@ -590,6 +591,8 @@ export function createScene(container, labelLayer, sky, { onSelect, onTime, onBo
     moonLabel.at.copy(moonSky);
     sunDir.fromArray(equatorialToScene(m.sunEq));
     moonWidth = THREE.MathUtils.degToRad(m.widthDeg);
+    // Earthshine: Earth seen from the Moon is in the opposite phase.
+    moonUniforms.uShine.value = lambertPhase(Math.PI - Math.acos(THREE.MathUtils.clamp(2 * m.lit - 1, -1, 1)));
 
     const s = sunOn(new Date(time));
     sunSky.fromArray(skyPoint(s.eq));

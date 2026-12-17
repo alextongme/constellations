@@ -58,17 +58,39 @@ export const BODIES = {
 // in src/data/NOTICE.md). Longitude 0 is at the middle of each map, 180 at
 // Pluto's (centre). The Sun, Ceres and the small moons are still drawn, and
 // so are Haumea, Makemake and Eris, which nothing has ever flown past.
-// relief: the slope of the ground, so the Sun shades real mountains.
+// luma: the body's brightness, sharper than its colour map: the colour
+// comes from map, the light and dark from luma.
+// px: the width of the sharper of the two.
+// tilt: the slope of the ground toward the east and the north (two grey
+// pictures, <tilt>-east.webp and <tilt>-north.webp, tiltPx wide), so the
+// Sun shades real mountains. Measured heights: the Moon's from LRO's laser
+// altimeter (LOLA), Mars's from Mars Global Surveyor's (MOLA).
+// horizon: how high the skyline stands toward the east, north, west and
+// south of each point (<horizon>-east.webp and so on), so crater walls and
+// mountains cast their shadows.
+// surge: how dusty ground brightens as the Sun comes round behind you, the
+// opposition surge: Hapke's B0 and h, and the phase angle in degrees at
+// which the map was photographed (or normalised), where the surge adds
+// nothing to it. The Moon's from Helfenstein and Veverka's fit to the whole
+// Moon (1987, NASA NTRS 19870013999): h 0.07, and B0 = S(0) / (w (1 + b +
+// c)) = 0.71 / (0.21 × 1.68) = 2.01, as their abstract gives it; LROC's
+// mosaic is normalised to a phase angle of 60°.
+// shine: Earth lights the night side (earthshine).
+// NASA's tiles (body-tiles.js) take over only where the screen needs more
+// than px and tiltPx.
 // k: how clouds dim toward the edge of the disc (Minnaert's law: 1 dims
 // like a matt ball). Without it the body is bare dusty ground, which is as
 // bright at the edge as in the middle, like the full Moon.
 // rings: one row across the rings from RING_SPAN_KM[0] out to RING_SPAN_KM[1]
 // from Saturn's centre, with their colour and how much light they stop.
 export const MAPS = {
-  Moon: { map: 'moon.webp', relief: 'moon-relief.webp' },
+  Moon: {
+    map: 'moon.webp', luma: 'moon-luma.webp', px: 8192, tilt: 'moon-tilt', tiltPx: 5760, horizon: 'moon-horizon',
+    surge: [2.01, 0.07, 60], shine: true,
+  },
   Mercury: { map: 'mercury.webp' },
   Venus: { map: 'venus.webp', k: 0.9 },
-  Mars: { map: 'mars.webp', k: 0.7 },
+  Mars: { map: 'mars.webp', px: 4096, k: 0.7, tilt: 'mars-tilt', tiltPx: 5760 },
   Jupiter: { map: 'jupiter.webp', k: 0.95 },
   Saturn: { map: 'saturn.webp', k: 0.95, rings: 'saturn-rings.png' },
   Uranus: { map: 'uranus.webp', k: 1 },

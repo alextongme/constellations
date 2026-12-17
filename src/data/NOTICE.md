@@ -30,8 +30,14 @@ clouds, water and tilt each saved in grey).
   saturated and unmapped areas are filled in. The files here are resized.
 - **Moon:** NASA Scientific Visualization Studio, CGI Moon Kit,
   https://svs.gsfc.nasa.gov/4720 (`lroc_color_poles_2k.tif`, colour from the
-  Lunar Reconnaissance Orbiter Camera; `ldem_4_uint.tif`, heights from LOLA).
-  Public domain.
+  Lunar Reconnaissance Orbiter Camera, and `lroc_color_poles_8k.tif`, whose
+  brightness alone is kept; `ldem_16_uint.tif`, heights from LOLA, from which
+  `scripts/textures.py` works out the slopes and the skyline in four
+  directions). Public domain.
+- **Mars heights:** NASA Mars Global Surveyor, MOLA Mission Experiment Gridded
+  Data Record (`megt90n000eb.img`, 16 pixels a degree), PDS Geosciences Node,
+  https://pds-geosciences.wustl.edu/missions/mgs/megdr.html. `scripts/textures.py`
+  works out the slopes from it. Public domain.
 - **Pluto:** NASA/Johns Hopkins APL/Southwest Research Institute, Pluto global
   colour map from New Horizons, https://science.nasa.gov/resource/pluto-global-color-map
   (`pluto_color_mapmosaic.jpg`). Public domain.

@@ -136,6 +136,7 @@ All are glTF 2.0 `.glb` with Draco compression (needs three's DRACOLoader); the 
 | wheretheiss.at | `https://api.wheretheiss.at/v1/satellites/25544` | `*` | about 1 request a second; licence not stated |
 | SSEC RealEarth global IR | `https://realearth.ssec.wisc.edu/tiles/globalir/{z}/{x}/{y}.png` | `*` | terms UNVERIFIED |
 | GIBS geostationary | section 6 | `*` | CC0 |
+| NASA SDO HMI white light (the Sun, in use since 2026-12-17) | `https://sdo.gsfc.nasa.gov/assets/img/latest/latest_{2048,4096}_HMIIF.jpg` (1.4 MB, 4.9 MB); dated copies under `https://sdo.gsfc.nasa.gov/assets/img/browse/YYYY/MM/DD/` | none, so the site fetches it through its own address (`vercel.json`) | not copyrighted; credit "Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams" (sdo.gsfc.nasa.gov/data/rules.php). `Cache-Control: no-cache`, so the rewrite sets its own; `Last-Modified` is some 25 minutes after the picture. Limb darkening taken out; red is saturated on the quiet Sun, green carries the brightness |
 
 ## 8. Saturn's rings
 

@@ -157,6 +157,7 @@ function showBody(name) {
   let surface = 'The surface is drawn';
   if (CLOUDS.includes(name)) surface = 'The clouds are from spacecraft photographs, a portrait rather than today\'s weather';
   else if (name === 'Earth') surface = 'The land, sea and night lights are from Solar System Scope\'s maps, and the clouds are a portrait rather than today\'s weather';
+  else if (name === 'Sun') surface = 'The side facing Earth is a recent photograph from NASA\'s Solar Dynamics Observatory, sunspots and all, and the far side is drawn';
   else if (name === 'Pluto') surface = 'The surface is from New Horizons photographs; the far south was in darkness and is filled in';
   else if (f.mapped) surface = 'The surface is from spacecraft photographs';
   $('body-note').textContent = `${spin}${moons}${pair} Drag to go round it. ${surface}; ${real}.`.trim();

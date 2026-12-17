@@ -1,7 +1,8 @@
 // Decodes one picture and hands it back a band of rows at a time, as plain
 // bytes (picture.js asks for each band). Each band comes turned over, its
 // last row first, as three.js lays a picture out in a texture; grey data
-// comes as one byte a pixel (the red of each), colour as four.
+// comes as one byte a pixel (the red of each, or the channel asked for),
+// colour as four.
 //
 // Why bytes: Safari's engine (WebKit, every iPhone browser) reads the whole
 // decoded picture on every upload of one, however few rows are sent. A band
@@ -10,6 +11,7 @@
 // thread, in a small canvas a band tall.
 let bitmap = null;
 let grey = false;
+let channel = 0;
 let ctx = null;
 
 self.onmessage = async ({ data }) => {
@@ -17,6 +19,7 @@ self.onmessage = async ({ data }) => {
     try {
       bitmap = await createImageBitmap(data.blob); // as picture.js decodes it: no options
       grey = data.grey;
+      channel = data.channel || 0;
       self.postMessage({ width: bitmap.width, height: bitmap.height });
     } catch (error) {
       self.postMessage({ error: String(error) });
@@ -35,7 +38,7 @@ self.onmessage = async ({ data }) => {
     for (let r = 0; r < rows; r++) {
       const from = (rows - 1 - r) * width * 4;
       const to = r * width * size;
-      if (grey) for (let x = 0; x < width; x++) bytes[to + x] = px[from + x * 4];
+      if (grey) for (let x = 0; x < width; x++) bytes[to + x] = px[from + x * 4 + channel];
       else bytes.set(px.subarray(from, from + width * 4), to);
     }
     self.postMessage({ y, rows, bytes }, [bytes.buffer]);

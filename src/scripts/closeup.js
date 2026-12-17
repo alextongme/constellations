@@ -8,6 +8,8 @@ import { EARTH_SHELL, LEVELS, earthFragment, earthMaps, earthVertex } from './ea
 import { finish, toLinear } from './finish.js';
 import { loadPicture } from './picture.js';
 import { PHONE, phoneFile } from './phone.js';
+import { QUIET, photoFrame } from './sun-photo.js';
+import { SHIPPED } from './sun-photo-shipped.js';
 import { TREKS, createTileMask, createTiles } from './tiles.js';
 import { BODY_TILES, bodyTilesGlsl, tileUrl, viewReach, wantedLevels } from './body-tiles.js';
 
@@ -254,6 +256,18 @@ const bodyFragment = /* glsl */ `
   uniform float uSmooth;
   uniform float uSeed;
   uniform float uSoft;     // how far the air carries light past the terminator
+#if STYLE == ${STAR}
+  // The Sun's photograph (sun-photo.js): on or not, where it lies (the way
+  // it faces, its right and up, in the Sun's own axes), the disc's radius
+  // over its width, and the finest drawn granules' size, past its own.
+  uniform sampler2D tPhoto;
+  uniform float uPhoto;
+  uniform vec3 uPhotoE;
+  uniform vec3 uPhotoR;
+  uniform vec3 uPhotoU;
+  uniform float uPhotoRadius;
+  uniform float uPhotoFine;
+#endif
   varying vec3 vLocal;
   varying vec3 vNormalW;
   varying vec3 vPosW;
@@ -277,20 +291,32 @@ const bodyFragment = /* glsl */ `
     // The edge is seen through higher, cooler gas, so it is dimmer and
     // redder, blue fading most (limb darkening, by the linear law).
     float m = max(mu, 0.0);
-    col = vec3(1.0, 0.93, 0.8) * (1.0 - vec3(0.45, 0.6, 0.78) * (1.0 - m));
-    // Granules, fading out before they are too small to draw.
-    col *= 1.0 + 0.35 * detail(p, 70.0, px);
+    col = vec3(1.0, 0.95, 0.9) * (1.0 - vec3(0.45, 0.6, 0.78) * (1.0 - m));
+    // The photograph covers the side that faced SDO, fading out where it
+    // was seen too slantwise to show much; the rest is drawn.
+    // (Read everywhere, not only where it shows: a picture read in a branch
+    // that neighbouring pixels skip has no sure way to pick its sharpness.)
+    float shown = uPhoto * smoothstep(0.1, 0.25, dot(p, uPhotoE));
+    vec2 at = 0.5 + uPhotoRadius * vec2(dot(p, uPhotoR), dot(p, uPhotoU));
+    col *= mix(1.0, texture2D(tPhoto, at).r * ${(255 / QUIET).toFixed(4)}, shown);
+    // Granules, fading out before they are too small to draw; on the
+    // photograph, only finer than it shows, and faint.
+    float grain = shown < 1.0 ? 0.35 * detail(p, 70.0, px) : 0.0;
+    float fine = shown > 0.0 ? 0.12 * detail(p, uPhotoFine, px) : 0.0;
+    col *= 1.0 + mix(grain, fine, shown);
     // Sunspots come in groups, in the two belts either side of the equator:
     // each a dark core in a paler fringe, with bright faculae round the
-    // group that show best toward the edge.
-    float belt = smoothstep(0.08, 0.14, abs(p.y)) * (1.0 - smoothstep(0.5, 0.58, abs(p.y)));
-    float busy = fbm(p * 3.0 + 17.0); // where the groups are
-    float spot = fbm(p * 12.0 + 5.0) + 0.6 * (busy - 0.62);
-    float region = smoothstep(0.6, 0.66, busy) * belt;
-    float fringe = smoothstep(0.6, 0.63, spot) * region;
-    float core = smoothstep(0.67, 0.7, spot) * region;
-    col += vec3(1.0, 0.9, 0.75) * 0.3 * smoothstep(0.52, 0.62, busy) * belt * (1.0 - m) * (1.0 - m) * (1.0 - fringe);
-    col *= 1.0 - 0.38 * fringe - 0.5 * core;
+    // group that show best toward the edge. Drawn only off the photograph.
+    if (shown < 1.0) {
+      float belt = smoothstep(0.08, 0.14, abs(p.y)) * (1.0 - smoothstep(0.5, 0.58, abs(p.y))) * (1.0 - shown);
+      float busy = fbm(p * 3.0 + 17.0); // where the groups are
+      float spot = fbm(p * 12.0 + 5.0) + 0.6 * (busy - 0.62);
+      float region = smoothstep(0.6, 0.66, busy) * belt;
+      float fringe = smoothstep(0.6, 0.63, spot) * region;
+      float core = smoothstep(0.67, 0.7, spot) * region;
+      col += vec3(1.0, 0.9, 0.75) * 0.3 * smoothstep(0.52, 0.62, busy) * belt * (1.0 - m) * (1.0 - m) * (1.0 - fringe);
+      col *= 1.0 - 0.38 * fringe - 0.5 * core;
+    }
     // Its colours were set by eye as a screen's, so they are kept as they are.
     gl_FragColor = vec4(finish(toLinear(col)), 1.0);
     return;
@@ -859,13 +885,34 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
     },
   });
+  // The Sun's photograph (sun-photo.js): NASA's newest, 4096 wide (2048 on
+  // phones), timed by when its file was made, some 25 minutes after the
+  // picture (the Sun turns a quarter of a degree meanwhile); or the shipped
+  // copy. { texture, ms }, or null.
+  const photoSetup = (texture) => {
+    texture.format = THREE.RedFormat; // green alone, one byte a pixel
+    texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+  };
+  function sunPhoto() {
+    const base = import.meta.env.BASE_URL;
+    const shipped = () => loadPicture(renderer, `${base}textures/${SHIPPED.file}`, { colour: false, setup: photoSetup })
+      .then((texture) => texture && { texture, ms: Date.parse(SHIPPED.time) });
+    return loadPicture(renderer, `${base}sun/hmi-${PHONE ? 2048 : 4096}.jpg`, { colour: false, channel: 1, setup: photoSetup }).then((texture) => {
+      const ms = texture && Date.parse(texture.userData.modified);
+      if (ms) return { texture, ms };
+      if (texture) texture.dispose();
+      return shipped();
+    });
+  }
+
   function pictures(name) {
     if (pending && pending.name === name) return pending.promise;
     const spec = MAPS[name] || {};
     const files = [['map', spec.map], ['rings', spec.rings]];
     for (const m of MOONS[name] || []) files.push([m.name, MAPS[m.name] && MAPS[m.name].map]);
-    const wanted = files.filter(([, file]) => file);
-    const promise = Promise.all(wanted.map(([kind, file]) => load(file, kind).then((texture) => [kind, texture]))).then(Object.fromEntries);
+    const wanted = files.filter(([, file]) => file).map(([kind, file]) => load(file, kind).then((texture) => [kind, texture]));
+    if (name === 'Sun') wanted.push(sunPhoto().then((photo) => ['photo', photo]));
+    const promise = Promise.all(wanted).then(Object.fromEntries);
     pending = { name, promise };
     return promise;
   }
@@ -960,6 +1007,19 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       object.material = material;
     };
     const span = new THREE.Vector2(RING_SPAN_KM[0] / b.eq, (RING_SPAN_KM[1] - RING_SPAN_KM[0]) / b.eq);
+    if (pics.photo) {
+      // Into the Sun's own material: nothing is rebuilt or compiled.
+      const u = made.mesh.material.uniforms;
+      const { e, r, u: up, radius } = photoFrame(pics.photo.ms);
+      u.tPhoto.value.dispose();
+      u.tPhoto.value = pics.photo.texture;
+      u.uPhotoE.value.set(...e);
+      u.uPhotoR.value.set(...r);
+      u.uPhotoU.value.set(...up);
+      u.uPhotoRadius.value = radius;
+      u.uPhotoFine.value = 1.5 * radius * pics.photo.texture.image.width; // past its pixels
+      u.uPhoto.value = 1;
+    }
     if (pics.map) {
       const air = LOOKS[made.name].air;
       made.tiles = bodyTiles(made.name, pics.map);
@@ -1008,6 +1068,15 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
         uSmooth: { value: look.smooth || 0 },
         uSeed: { value: seedOf(name) },
         uSoft: { value: look.air ? look.air.soft : 0 },
+        ...(look.style === STAR ? {
+          tPhoto: { value: flat(0) },
+          uPhoto: { value: 0 },
+          uPhotoE: { value: new THREE.Vector3() },
+          uPhotoR: { value: new THREE.Vector3() },
+          uPhotoU: { value: new THREE.Vector3() },
+          uPhotoRadius: { value: 0 },
+          uPhotoFine: { value: 0 },
+        } : {}),
       },
       vertexShader: bodyVertex,
       fragmentShader: bodyFragment,

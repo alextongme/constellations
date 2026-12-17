@@ -46,6 +46,17 @@ smaller copies of some of them, made by `scripts/phone-maps.py`.
   https://science.nasa.gov/photojournal/global-map-of-plutos-moon-charon/.
   Public domain.
 
+## The Sun: NASA SDO
+
+The Sun's Earth-facing side is the newest white-light picture from the
+Helioseismic and Magnetic Imager (HMI) on NASA's Solar Dynamics Observatory,
+`https://sdo.gsfc.nasa.gov/assets/img/latest/latest_4096_HMIIF.jpg` (2048 wide
+on phones), fetched while the Sun's close-up is open, through the site's own
+address (`vercel.json`). `public/textures/sun-photo.webp` is a stand-in for
+when it will not load: one such picture's green channel, made by
+`scripts/sun-photo.py`. Courtesy of NASA/SDO and the AIA, EVE, and HMI
+science teams (https://sdo.gsfc.nasa.gov/data/rules.php). Not copyrighted.
+
 ## Milky Way
 
 `public/textures/milkyway/` is built by `scripts/build-milkyway.mjs` from

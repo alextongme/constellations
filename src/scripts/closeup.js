@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { equatorialToScene } from './sky.js';
-import { SUN_RADIUS_KM, seenFrom } from './planets.js';
+import { SUN_RADIUS_KM, lambertPhase, seenFrom } from './planets.js';
 import { BODIES, IN_MS, MAPS, MOONS, OUT_MS, RING_SPAN_KM, axes, daysFromJ2000, flightTime, speedUp, systemAt } from './bodies.js';
 import { closeFade } from './close-fade.js';
 import { EARTH_SHELL, LEVELS, earthFragment, earthMaps, earthVertex } from './earth.js';
@@ -582,8 +582,26 @@ const mapFragment = /* glsl */ `
   uniform float uK;
   uniform float uSunSize;  // the Sun's radius as an angle from here, in radians
   uniform vec4 uMoons[4];  // each moon's centre and its radius; radius 0 for none
+  #ifdef LUMA
+    uniform sampler2D tLuma;
+    uniform float uLuma;     // 1 once the brightness map has come, 0 before
+  #endif
   #ifdef RELIEF
-    uniform sampler2D tRelief;
+    uniform sampler2D tTiltEast;
+    uniform sampler2D tTiltNorth;
+  #endif
+  #ifdef HORIZON
+    uniform sampler2D tSkyEast;
+    uniform sampler2D tSkyNorth;
+    uniform sampler2D tSkyWest;
+    uniform sampler2D tSkySouth;
+  #endif
+  #ifdef SURGE
+    uniform vec3 uSurge;     // Hapke's B0 and h, and what the surge is divided by (set in update())
+  #endif
+  #ifdef SHINE
+    uniform vec3 uEarth;     // the way to Earth
+    uniform float uShine;    // the light Earth sends, as a share of the Sun's
   #endif
   #ifdef RINGED
     uniform sampler2D tRings;
@@ -593,7 +611,19 @@ const mapFragment = /* glsl */ `
   varying vec3 vLocal;
   varying vec3 vNormalW;
   varying vec3 vPosW;
+  ${toLinear}
   ${finish}
+
+  #ifdef SURGE
+    // The opposition surge (Hapke): with the lamp behind you, the shadows
+    // between the grains hide behind the grains, and dusty ground brightens
+    // sharply. c: the cosine of the angle between the lamp and the eye, seen
+    // from the ground.
+    float surge(float c) {
+      float t = sqrt(max(1.0 - c, 0.0) / max(1.0 + c, 1e-4)); // the tangent of half the angle
+      return (1.0 + uSurge.x / (1.0 + t / uSurge.y)) / uSurge.z;
+    }
+  #endif
 
   void main() {
     vec3 p = normalize(vLocal);
@@ -602,18 +632,27 @@ const mapFragment = /* glsl */ `
     vec3 v = normalize(cameraPosition - vPosW);
     vec2 uv = vec2(vUv.x + uShift, vUv.y);
     vec3 ground = texture2D(tMap, uv).rgb;
+  #ifdef LUMA
+    // The light and dark from the sharper brightness map, the colour from
+    // the map: the map's colour times how much brighter or darker the
+    // brightness map is than the map here.
+    float y = toLinear(vec3(texture2D(tLuma, uv).r)).r;
+    ground *= mix(1.0, clamp(y / max(dot(ground, vec3(0.2126, 0.7152, 0.0722)), 1e-4), 0.0, 4.0), uLuma);
+  #endif
     float sharp = 0.0; // how far NASA's tiles have taken over from the map
   #ifdef TILES
     ground *= tileDetail(p, sharp); // body-tiles.js
   #endif
+    vec3 east = normalize(vec3(p.z, 0.0, -p.x) + 1e-6);
+    vec3 north = cross(p, east);
 
   #ifdef RELIEF
     // Real mountains and crater walls: the ground's slope to the east and
-    // the north tilts the normal, so the low Sun shades them. Where the
+    // the north tilts the normal, so the low Sun shades them. Each slope is
+    // stored as its signed square root (scripts/textures.py). Where the
     // tiles show, their photographed shadows stand in (open decision 7).
-    vec2 slope = (texture2D(tRelief, uv).rg - 0.50196) / 0.99608 * float(RELIEF) * (1.0 - sharp);
-    vec3 east = normalize(vec3(p.z, 0.0, -p.x) + 1e-6);
-    vec3 north = cross(p, east);
+    vec2 e = vec2(texture2D(tTiltEast, uv).r, texture2D(tTiltNorth, uv).r) * (255.0 / 127.0) - 128.0 / 127.0;
+    vec2 slope = e * abs(e) * float(RELIEF) * (1.0 - sharp);
     n = normalize(uTurn * (normalize(p - slope.x * east - slope.y * north) * sqrt(uInvScale2)));
   #endif
 
@@ -627,8 +666,25 @@ const mapFragment = /* glsl */ `
     // Cloud tops and hazy air (Minnaert): dimmer toward the edge.
     float light = pow(m0, uK) * pow(max(mu, 0.05), uK - 1.0);
   #endif
+  #ifdef SURGE
+    light *= surge(dot(v, uSun));
+  #endif
   #ifdef RELIEF
-    light *= smoothstep(-0.03, 0.01, dot(level, uSun)); // night, whatever way a slope faces
+    light *= smoothstep(-0.03 - uSoft, 0.01, dot(level, uSun)); // night, whatever way a slope faces
+  #endif
+  #ifdef HORIZON
+    // Cast shadows: the Sun is hidden while it is lower than the skyline
+    // in its own direction (the skylines toward the east, north, west and
+    // south, blended by its bearing). The Sun's width softens the edge, so
+    // a shadow's tip creeps as the Sun climbs. Like the relief, it gives
+    // way to the tiles' photographed shadows.
+    vec3 s = normalize(uSunLocal);
+    vec4 w = vec4(max(dot(s, east), 0.0), max(dot(s, north), 0.0), max(-dot(s, east), 0.0), max(-dot(s, north), 0.0));
+    w *= w;
+    vec4 k = vec4(texture2D(tSkyEast, uv).r, texture2D(tSkyNorth, uv).r, texture2D(tSkyWest, uv).r, texture2D(tSkySouth, uv).r);
+    float skyline = radians(dot(k * k * 48.0 - 4.0, w) / max(w.x + w.y + w.z + w.w, 1e-6));
+    float sunUp = asin(clamp(dot(s, p), -1.0, 1.0));
+    light *= mix(smoothstep(skyline - uSunSize, skyline + uSunSize, sunUp), 1.0, sharp);
   #endif
 
   #ifdef RINGED
@@ -651,6 +707,17 @@ const mapFragment = /* glsl */ `
       float cover = min(1.0, (r * r) / (blur * blur));
       light *= 1.0 - cover * (1.0 - smoothstep(r - blur, r + blur, length(c - along * uSun)));
     }
+  #ifdef SHINE
+    // Earthshine: sunlight off Earth on the ground, the same law with Earth
+    // as the lamp (and its own surge, which is why the night side seen
+    // from Earth glows as it does).
+    float e0 = max(dot(n, uEarth), 0.0);
+    float glow = uShine * min(2.0 * e0 / (e0 + mu + 0.001), 1.15);
+    #ifdef SURGE
+      glow *= surge(dot(v, uEarth));
+    #endif
+    light += glow;
+  #endif
     gl_FragColor = vec4(finish(ground * light), 1.0);
   }
 `;
@@ -685,6 +752,21 @@ const ringMapFragment = /* glsl */ `
 `;
 // How much steeper than true the Moon's slopes are drawn.
 const RELIEF_STEEP = 1;
+// Earthshine. Earth's geometric albedo, as NASA's Earth Fact Sheet gives it
+// (read from a table citing it, not from the sheet), and its mean radius in
+// km. Its light on the Moon is that share of the Sun's times (radius /
+// distance)² and its phase: about 1/8,400 of sunlight at full Earth, far too
+// faint for a screen beside the sunlit ground, though the eye sees it plainly
+// beside a crescent. It is drawn EARTHSHINE_GAIN times as bright, so a
+// crescent's night side comes out about as faint as the sky's own Moon draws
+// it (scene.js), so how bright it is is modelled; where it falls and how it
+// waxes and wanes with Earth's phase are worked out.
+const EARTH_ALBEDO = 0.434;
+const EARTH_RADIUS_KM = 6371;
+const EARTHSHINE_GAIN = 500;
+// The opposition surge (MAPS.surge in bodies.js) at phase angle g: how much
+// brighter the ground is than with no surge at all.
+const surgeAt = ([b0, h], g) => 1 + b0 / (1 + Math.tan(g / 2) / h);
 // The ring map is darker than the planet's; this evens them.
 const RING_GAIN = 1;
 
@@ -726,6 +808,17 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   const planetAt = new THREE.Vector3();
   const shadowers = Array.from({ length: 4 }, () => new THREE.Vector4());
   const noMoons = Array.from({ length: 4 }, () => new THREE.Vector4());
+  // Earthshine: the way to Earth, and how much light it sends.
+  const earthW = new THREE.Vector3();
+  const shine = { value: 0 };
+
+  // Stand-ins, one pixel, for a body's finer maps until each comes: level
+  // ground, and a skyline below any Sun that is up.
+  const flat = (v) => {
+    const t = new THREE.DataTexture(new Uint8Array([v]), 1, 1, THREE.RedFormat);
+    t.needsUpdate = true;
+    return t;
+  };
 
   // Earth as it is drawn under the space station, without the tiles: the
   // maps are the page's one copy (earth.js), so they outlast a visit.
@@ -753,44 +846,79 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
   }
 
   // The photographs of a body and of its moons, fetched when it is first
-  // wanted: { map, relief, rings, Charon }, each a texture, or null if it
-  // would not load. Whatever is missing stays drawn.
+  // wanted: { map, rings, Charon }, each a texture, or null if it would not
+  // load. Whatever is missing stays drawn.
   let pending = null; // { name, promise }
+  const load = (file, kind) => loadPicture(renderer, `${import.meta.env.BASE_URL}textures/${file}`, {
+    colour: kind !== 'grey',
+    alpha: kind === 'rings',
+    setup(texture) {
+      if (kind !== 'rings') texture.wrapS = THREE.RepeatWrapping;
+      if (kind === 'grey') texture.format = THREE.RedFormat; // one byte a pixel
+      texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    },
+  });
   function pictures(name) {
     if (pending && pending.name === name) return pending.promise;
     const spec = MAPS[name] || {};
-    const files = [['map', spec.map], ['relief', spec.relief], ['rings', spec.rings]];
+    const files = [['map', spec.map], ['rings', spec.rings]];
     for (const m of MOONS[name] || []) files.push([m.name, MAPS[m.name] && MAPS[m.name].map]);
     const wanted = files.filter(([, file]) => file);
-    const load = ([kind, file]) => loadPicture(renderer, `${import.meta.env.BASE_URL}textures/${file}`, {
-      colour: kind !== 'relief',
-      alpha: kind === 'rings',
-      setup(texture) {
-        if (kind !== 'rings') texture.wrapS = THREE.RepeatWrapping;
-        texture.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
-      },
-    }).then((texture) => [kind, texture]);
-    const promise = Promise.all(wanted.map(load)).then(Object.fromEntries);
+    const promise = Promise.all(wanted.map(([kind, file]) => load(file, kind).then((texture) => [kind, texture]))).then(Object.fromEntries);
     pending = { name, promise };
     return promise;
+  }
+
+  // A body's finer maps (MAPS in bodies.js: luma, tilt, horizon), fetched
+  // once its photograph is on, so it shows without waiting for them (the
+  // Moon's come to some 20 MB). Each goes into the material as it comes, in
+  // place of its stand-in: nothing is rebuilt or compiled.
+  function finer(made) {
+    const spec = MAPS[made.name] || {};
+    const files = [];
+    if (spec.luma) files.push(['tLuma', spec.luma]);
+    if (spec.tilt) files.push(['tTiltEast', `${spec.tilt}-east.webp`], ['tTiltNorth', `${spec.tilt}-north.webp`]);
+    if (spec.horizon) for (const side of ['East', 'North', 'West', 'South']) files.push([`tSky${side}`, `${spec.horizon}-${side.toLowerCase()}.webp`]);
+    for (const [uniform, file] of files) {
+      load(file, 'grey').then((texture) => {
+        if (!texture) return;
+        const u = made.mesh.material.uniforms;
+        if (body !== made || !u[uniform]) return texture.dispose(); // left already
+        u[uniform].value.dispose();
+        u[uniform].value = texture;
+        if (uniform === 'tLuma') u.uLuma.value = 1;
+      });
+    }
   }
 
   // k and j: the squash at the pole and along the equator. rings: the ring
   // map and its span, for the shadow they cast.
   // tiles: NASA's tiles over the map (body-tiles.js), or null.
-  function mapMaterial(spec, pics, { k = 1, j = 1, soft = 0, rings = null, span = null, moons = noMoons, tiles = null } = {}) {
+  // finer: this is the body itself, its finer maps to come (finer()), not
+  // one of its moons.
+  function mapMaterial(spec, pics, { k = 1, j = 1, soft = 0, rings = null, span = null, moons = noMoons, tiles = null, finer = false } = {}) {
+    const more = finer ? spec : {};
+    const surge = more.surge;
     return new THREE.ShaderMaterial({
       defines: {
         ...(spec.k ? {} : { DUSTY: 1 }),
-        ...(pics.relief ? { RELIEF: RELIEF_STEEP } : {}),
+        ...(more.luma ? { LUMA: 1 } : {}),
+        ...(more.tilt ? { RELIEF: RELIEF_STEEP } : {}),
+        ...(more.horizon ? { HORIZON: 1 } : {}),
+        ...(surge ? { SURGE: 1 } : {}),
+        ...(more.shine ? { SHINE: 1 } : {}),
         ...(rings ? { RINGED: 1 } : {}),
         ...(tiles ? { TILES: 1 } : {}),
       },
       uniforms: {
         ...(tiles ? { tTiles: { value: tiles.set.textures }, tTileMask: { value: tiles.mask }, uUnder: { value: tiles.under } } : {}),
+        ...(more.luma ? { tLuma: { value: flat(0) }, uLuma: { value: 0 } } : {}),
+        ...(more.tilt ? { tTiltEast: { value: flat(128) }, tTiltNorth: { value: flat(128) } } : {}),
+        ...(more.horizon ? { tSkyEast: { value: flat(0) }, tSkyNorth: { value: flat(0) }, tSkyWest: { value: flat(0) }, tSkySouth: { value: flat(0) } } : {}),
+        ...(surge ? { uSurge: { value: new THREE.Vector3(surge[0], surge[1], surgeAt(surge, surge[2] * RAD)) } } : {}),
+        ...(more.shine ? { uEarth: { value: earthW }, uShine: shine } : {}),
         tMap: { value: pics.map },
         uShift: { value: (spec.centre || 0) / 360 },
-        tRelief: { value: pics.relief || null },
         tRings: { value: rings },
         uSpan: { value: span },
         uSun: { value: sunW },
@@ -808,13 +936,17 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     });
   }
 
-  // NASA's tiles for a body that has them, once its map has loaded.
+  // NASA's tiles for a body that has them, once its map has loaded. They add
+  // detail finer than its own maps (mapPx wide), and are fetched only where
+  // the screen needs more than its maps and heights give (fromPx).
   function bodyTiles(name, map) {
     const t = BODY_TILES[name];
     if (!t) return null;
+    const spec = MAPS[name] || {};
+    const mapPx = spec.px || map.image.width;
     const mask = createTileMask(t.levels.length, t.side);
     const set = createTiles(renderer, { levels: t.levels, url: tileUrl(t.layer), mask, channel: 0, grid: TREKS, side: t.side, grey: true });
-    return { set, mask, under: new THREE.Vector2(), levels: t.levels, mapPx: map.image.width, glsl: bodyTilesGlsl(t, map.image.width) };
+    return { set, mask, under: new THREE.Vector2(), levels: t.levels, fromPx: Math.max(mapPx, spec.tiltPx || 0), glsl: bodyTilesGlsl(t, mapPx) };
   }
 
   // Swap the drawn surfaces for the photographs that loaded.
@@ -829,8 +961,9 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
       const air = LOOKS[made.name].air;
       made.tiles = bodyTiles(made.name, pics.map);
       swap(made.mesh, mapMaterial(MAPS[made.name], pics, {
-        k: b.polar / b.eq, j: (b.eq2 || b.eq) / b.eq, soft: air ? air.soft : 0, rings: pics.rings, span, moons: shadowers, tiles: made.tiles,
+        k: b.polar / b.eq, j: (b.eq2 || b.eq) / b.eq, soft: air ? air.soft : 0, rings: pics.rings, span, moons: shadowers, tiles: made.tiles, finer: true,
       }));
+      finer(made);
     }
     if (pics.rings && made.ring) {
       const u = made.ring.material.uniforms;
@@ -1091,11 +1224,16 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     if (name === 'Earth') earthMaps(renderer).preload();
     body = build(name, skyMs);
     const made = body;
-    pictures(name).then((pics) => {
-      if (body === made) dress(made, pics);
+    const pics = pictures(name);
+    const compiled = renderer.compileAsync(scene, camera).catch(() => {});
+    // Not dressed while the compile is still under way: three.js checks on
+    // each material it is compiling, and one swapped out and thrown away
+    // meanwhile makes that check fail.
+    Promise.all([pics, compiled]).then(([loaded]) => {
+      if (body === made) dress(made, loaded);
     });
     prepared = name;
-    return renderer.compileAsync(scene, camera).catch(() => {});
+    return compiled;
   }
 
   function open(name, skyMs, fov, height) {
@@ -1198,7 +1336,7 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     tiles.under.set(((Math.atan2(toUnder.z, -toUnder.x) / (2 * Math.PI)) % 1 + 1) % 1, 1 - Math.acos(THREE.MathUtils.clamp(toUnder.y, -1, 1)) / Math.PI);
     const tanY = Math.tan((camera.fov * RAD) / 2);
     const need = (size.h * renderer.getPixelRatio()) / (2 * tanY * height); // pixels per radian
-    const want = phase === 'out' ? [] : wantedLevels(tiles.levels, need, tiles.mapPx);
+    const want = phase === 'out' ? [] : wantedLevels(tiles.levels, need, tiles.fromPx);
     const aspect = size.w / size.h;
     const reach = viewReach(dist, tanY * aspect, tanY);
     const horizon = Math.acos(1 / dist);
@@ -1254,6 +1392,13 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     const seen = seenFrom(body.name, new Date(ms));
     if (seen.sun) sunW.copy(toScene(seen.sun)).normalize();
     sunSize.value = seen.sunKm ? SUN_RADIUS_KM / seen.sunKm : 0;
+    if (MAPS[body.name] && MAPS[body.name].shine && seen.km) {
+      // Earth's phase seen from here: the angle at Earth between the Sun and
+      // here (the Sun is far enough off to lie the same way from both).
+      earthW.copy(toScene(seen.earth)).normalize();
+      const a = Math.acos(THREE.MathUtils.clamp(-earthW.dot(sunW), -1, 1));
+      shine.value = EARTH_ALBEDO * (EARTH_RADIUS_KM / seen.km) ** 2 * lambertPhase(a) * EARTHSHINE_GAIN;
+    }
     planetAt.copy(body.mesh.position);
     sunLocal.copy(sunW).applyQuaternion(turnBack.copy(body.mesh.quaternion).invert());
     turn.setFromMatrix4(basis);
@@ -1288,6 +1433,17 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     camera.updateMatrixWorld();
     camP.copy(camera.position).sub(body.mesh.position).applyQuaternion(turnBack).multiply(body.invS);
     if (body.tiles) tilesNow(now, size, inset);
+    const { uSurge } = body.mesh.material.uniforms || {};
+    if (uSurge) {
+      // The surge makes the full Moon two and a half times as bright as the
+      // map shows it; drawn so, its highlands turn white. The view meets it
+      // half way, as an eye adapts: it is divided by the square root of the
+      // surge at the middle of the disc. Within the disc the surge shows in
+      // full, so the full Moon still brightens toward the point opposite
+      // the Sun.
+      const s = MAPS[body.name].surge;
+      uSurge.value.z = Math.sqrt(surgeAt(s, s[2] * RAD) * surgeAt(s, sunAngle()));
+    }
 
     const perPixel = (2 * Math.tan((camera.fov * RAD) / 2)) / size.h;
     const show = fade();

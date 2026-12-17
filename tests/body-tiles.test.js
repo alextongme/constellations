@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TREKS, slotTile, tileAt, windowOrigin } from '../src/scripts/tiles.js';
 import { BODY_TILES, bodyTilesGlsl, density, viewReach, wantedLevels } from '../src/scripts/body-tiles.js';
+import { MAPS } from '../src/scripts/bodies.js';
 
 // A shipped map's width, read from its WebP header.
 function mapWidth(name) {
-  const b = readFileSync(new URL(`../public/textures/${name.toLowerCase()}.webp`, import.meta.url));
+  const b = readFileSync(new URL(`../public/textures/${name.toLowerCase().replace(/(\.webp)?$/, '.webp')}`, import.meta.url));
   const kind = b.toString('ascii', 12, 16);
   if (kind === 'VP8X') return 1 + b.readUIntLE(24, 3);
   if (kind === 'VP8 ') return b.readUInt16LE(26) & 0x3fff;
@@ -30,27 +31,37 @@ describe('the Treks grid', () => {
 
 describe('each body\'s tiles', () => {
   for (const [name, t] of Object.entries(BODY_TILES)) {
-    it(`${name}: starts twice as sharp as the shipped map, and every level fits its window`, () => {
-      const px = mapWidth(name);
+    it(`${name}: starts twice as sharp as the shipped maps, and every level fits its window`, () => {
+      const spec = MAPS[name];
+      const px = spec.px || mapWidth(name);
+      assert.equal(mapWidth(spec.luma || spec.map), px);
       assert.equal(TREKS.around(t.levels[0]) * TREKS.tile, 2 * px);
       for (const z of t.levels) assert.ok(TREKS.around(z) >= t.side);
       assert.doesNotThrow(() => bodyTilesGlsl(t, px));
+    });
+  }
+
+  for (const [name, spec] of Object.entries(MAPS).filter(([, s]) => s.tilt)) {
+    it(`${name}: its slopes and skylines are the widths given`, () => {
+      for (const side of ['east', 'north']) assert.equal(mapWidth(`${spec.tilt}-${side}`), spec.tiltPx);
+      if (spec.horizon) for (const side of ['east', 'north', 'west', 'south']) assert.equal(mapWidth(`${spec.horizon}-${side}`), spec.tiltPx / 2);
     });
   }
 });
 
 describe('the levels fetched', () => {
   const { levels } = BODY_TILES.Moon;
+  const fromPx = Math.max(MAPS.Moon.px, MAPS.Moon.tiltPx);
 
-  it('are none while the shipped map is sharp enough', () => {
-    assert.deepEqual(wantedLevels(levels, 2048 / (2 * Math.PI), 2048), []);
+  it('are none while the shipped maps are sharp enough', () => {
+    assert.deepEqual(wantedLevels(levels, fromPx / (2 * Math.PI), fromPx), []);
+    assert.deepEqual(wantedLevels(levels, need(5.4), fromPx), []); // where the close-up lands: its own heights cast the shadows
   });
 
   it('are the coarsest at least as sharp as the screen, and the one below', () => {
-    assert.deepEqual(wantedLevels(levels, need(0.25), 2048), [7, 8]); // the Moon's closest view
-    assert.deepEqual(wantedLevels(levels, need(5.4), 2048), [3]); // where the close-up lands
+    assert.deepEqual(wantedLevels(levels, need(0.25), fromPx), [7, 8]); // the Moon's closest view
     for (const h of [0.3, 0.6, 1.2, 2.5]) {
-      const want = wantedLevels(levels, need(h), 2048);
+      const want = wantedLevels(levels, need(h), fromPx);
       assert.ok(density(want[want.length - 1]) >= 0.9 * need(h));
     }
   });

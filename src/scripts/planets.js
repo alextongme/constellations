@@ -194,6 +194,11 @@ const AU_KM = 149597870.7;
 const EARTH_VIEW = 40 * RAD;
 export const SUN_RADIUS_KM = 695700;
 
+// A ball that scatters light evenly (Lambert): how bright it is at phase
+// angle a (radians), 1 when full. For Earth seen from the Moon, whose light
+// is the Moon's earthshine.
+export const lambertPhase = (a) => (Math.sin(a) + (Math.PI - a) * Math.cos(a)) / Math.PI;
+
 // The Sun as seen from Earth: direction, RA and Dec, width and distance.
 export function sunOn(date) {
   const earth = heliocentric('Earth', julianCenturies(date));

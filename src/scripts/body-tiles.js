@@ -12,7 +12,8 @@ import { TREKS } from './tiles.js';
 // and the tiles add what is finer, crater shadows included.
 //
 // levels: Treks's z, coarsest first. The first is twice as sharp as the
-// shipped map; the last is the sharpest the server has (the Mars and
+// shipped map (for the Moon, its 8192-wide brightness map, MAPS.px in
+// bodies.js); the last is the sharpest the server has (the Mars and
 // Mercury servers stop one level short of what the layer names promise).
 // side: tiles across a level's window. The Moon's sharpest level is finer
 // than a screen's pixels at the closest view, so its window is wider.
@@ -21,7 +22,7 @@ import { TREKS } from './tiles.js';
 // which is where the Viking mosaic's fine detail is (its colour is coarser).
 const TREKS_URL = 'https://trek.nasa.gov/tiles';
 export const BODY_TILES = {
-  Moon: { layer: 'Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02', levels: [3, 4, 5, 6, 7, 8], side: 16 },
+  Moon: { layer: 'Moon/EQ/LRO_WAC_Mosaic_Global_303ppd_v02', levels: [5, 6, 7, 8], side: 16 },
   Mercury: { layer: 'Mercury/EQ/Mercury_MESSENGER_MDIS_Basemap_BDR_Mosaic_Global_166m', levels: [3, 4, 5, 6, 7], side: 12 },
   Mars: { layer: 'Mars/EQ/Mars_Viking_MDIM21_ClrMosaic_global_232m', levels: [4, 5, 6, 7], side: 12 },
 };
@@ -34,9 +35,12 @@ export const density = (z) => (TREKS.around(z) * TREKS.tile) / (2 * Math.PI);
 // The levels to fetch when the screen asks for need pixels per radian at the
 // point below: the coarsest level at least about that sharp, and the one
 // below it, which covers twice the width while the sharper one loads and
-// where its window ends. None while the shipped map (mapPx wide) is enough.
-export function wantedLevels(levels, need, mapPx) {
-  if (need <= mapPx / (2 * Math.PI)) return [];
+// where its window ends. None while the shipped maps (the sharpest fromPx
+// wide) are enough: the tiles' shadows were photographed, and where the
+// shipped heights are sharp enough the shadows are worked out from the Sun
+// instead (Open decision 7 in docs/plan/README.md).
+export function wantedLevels(levels, need, fromPx) {
+  if (need <= fromPx / (2 * Math.PI)) return [];
   const fine = levels.find((z) => density(z) >= need * 0.9) ?? levels[levels.length - 1];
   return levels.filter((z) => z === fine || z === fine - 1);
 }

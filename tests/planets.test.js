@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { moonOn, planetsOn } from '../src/scripts/planets.js';
+import { lambertPhase, moonOn, planetsOn } from '../src/scripts/planets.js';
 
 // RA, Dec and magnitude from JPL Horizons (astrometric, J2000, geocentric) at 00:00 UT.
 const HORIZONS = {
@@ -103,4 +103,12 @@ describe('moonOn', () => {
       assert.ok(Math.abs(m.widthDeg * 3600 - width) < 10, `${(m.widthDeg * 3600).toFixed(0)}″ wide, JPL ${width}″`);
     });
   }
+});
+
+describe('the light of an evenly scattering ball (earthshine)', () => {
+  it('is 1 when full, 1/π at half and none when new', () => {
+    assert.ok(Math.abs(lambertPhase(0) - 1) < 1e-12);
+    assert.ok(Math.abs(lambertPhase(Math.PI / 2) - 1 / Math.PI) < 1e-12);
+    assert.ok(Math.abs(lambertPhase(Math.PI)) < 1e-12);
+  });
 });

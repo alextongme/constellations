@@ -67,21 +67,106 @@ if wanted('saturn-rings'):
     rings = rings.crop((0, rings.height // 2, rings.width, rings.height // 2 + 1)).resize((4096, 1), Image.LANCZOS)
     rings.resize((4096, 4), Image.NEAREST).save(OUT / 'saturn-rings.png', optimize=True)
 
-# The Moon's relief: NASA's heights are in half-metres, four to a degree.
-# Saved as the slope of the ground toward the east (red) and the north
-# (green), 128 being level and the full range a slope of 1 in 2 either way.
-if wanted('moon-relief'):
-    RADIUS = 1737400
-    h = np.asarray(Image.open(SRC / 'ldem_4_uint.tif'), dtype=np.float64) * 0.5
+# Heights, in metres, as rows from the north pole down and columns from
+# 180° W east, longitude 0 in the middle like the colour maps.
+def moon_heights():
+    # NASA's are in half-metres from a sphere of 1727.4 km, 16 to a degree.
+    return np.asarray(Image.open(SRC / 'ldem_16_uint.tif'), dtype=np.float64) * 0.5
+
+
+def mars_heights():
+    # MOLA's are whole metres from Mars's areoid, big-endian, 16 to a degree,
+    # starting at longitude 0 (its label, megt90n000eb.lbl): turned half way
+    # round so longitude 0 is in the middle.
+    h = np.fromfile(SRC / 'megt90n000eb.img', dtype='>i2').reshape(2880, 5760).astype(np.float64)
+    return np.roll(h, 2880, axis=1)
+
+
+# The ground's slope toward the east and toward the north, one grey picture
+# each. Most ground is nearly level and a few crater walls are steep, so the
+# slope is stored as its signed square root: 128 is level, the ends a slope
+# of 1 (45°), and level ground gets the finest steps (the shader squares it
+# back). Toward the poles the columns crowd together, so the east slope is
+# taken across as many columns as make one row's width.
+def tilt(name, heights, radius):
+    h = heights()
     rows, cols = h.shape
     step = np.pi / rows  # radians a pixel
     lat = (0.5 - (np.arange(rows) + 0.5) / rows) * np.pi
-    east = (np.roll(h, -1, axis=1) - np.roll(h, 1, axis=1)) / (2 * step * RADIUS * np.maximum(np.cos(lat), 0.02)[:, None])
+    east = np.empty_like(h)
+    for i in range(rows):
+        k = max(1, int(round(1 / np.cos(lat[i]))))
+        east[i] = (np.roll(h[i], -k) - np.roll(h[i], k)) / (2 * k * step * radius * np.cos(lat[i]))
     north = np.zeros_like(h)
-    north[1:-1] = (h[:-2] - h[2:]) / (2 * step * RADIUS)
-    encode = lambda s: np.clip(np.round(128 + s * 254), 0, 255).astype(np.uint8)
-    slopes = np.dstack([encode(east), encode(north), np.full(h.shape, 128, np.uint8)])
-    Image.fromarray(slopes, 'RGB').save(OUT / 'moon-relief.webp', quality=92, method=6)
+    north[1:-1] = (h[:-2] - h[2:]) / (2 * step * radius)
+    encode = lambda s: np.round(128 + 127 * np.sign(s) * np.sqrt(np.minimum(np.abs(s), 1))).astype(np.uint8)
+    for side, s in (('east', east), ('north', north)):
+        Image.fromarray(encode(s), 'L').save(OUT / f'{name}-tilt-{side}.webp', quality=92, method=6)
+
+
+if wanted('moon-tilt'):
+    tilt('moon', moon_heights, 1737400)
+if wanted('mars-tilt'):
+    tilt('mars', mars_heights, 3396190)
+
+# The Moon's horizons, so crater walls and mountains cast their shadows:
+# from each point, how high the skyline stands toward the east, the north,
+# the west and the south, as an angle above level. A low Sun behind a higher
+# skyline is hidden. Half as fine as the heights (8 a degree), found by
+# walking out along the ground up to 10° of arc (about 300 km, past which a
+# 20 km rise sinks under the Moon's curve), and stored as the square root of
+# (angle + 4°) / 48°, finest near level, where the low Sun is.
+HORIZON_STEPS = (1 / 16) * 1.07 ** np.arange(76)  # degrees of arc
+if wanted('moon-horizon'):
+    RADIUS = 1737400
+    h = moon_heights()
+    rows, cols = h.shape
+    def at(r, c):
+        # Heights between pixels, r rows down and c columns east (fractions),
+        # the columns wrapping round.
+        r = np.clip(r, 0, rows - 1.001)
+        r0 = np.floor(r).astype(np.int64)
+        c0 = np.floor(c).astype(np.int64)
+        fr, fc = r - r0, c - c0
+        c0 %= cols
+        c1 = (c0 + 1) % cols
+        return (h[r0, c0] * (1 - fr) + h[r0 + 1, c0] * fr) * (1 - fc) + (h[r0, c1] * (1 - fr) + h[r0 + 1, c1] * fr) * fc
+    # Each horizon point sits where four height pixels meet.
+    R2, C2 = np.meshgrid(np.arange(rows // 2) * 2 + 0.5, np.arange(cols // 2) * 2 + 0.5, indexing='ij')
+    lat = (0.5 - (R2 + 0.5) / rows) * np.pi
+    here = RADIUS + at(R2, C2)
+    to_row = lambda la: (0.5 - la / np.pi) * rows - 0.5
+    for side in ('east', 'north', 'west', 'south'):
+        best = np.full(R2.shape, -4.0)
+        for deg in HORIZON_STEPS:
+            t = np.radians(deg)
+            if side in ('east', 'west'):
+                # Along the great circle that sets off due east (or west).
+                la = np.arcsin(np.sin(lat) * np.cos(t))
+                dl = np.arctan2(np.sin(t), np.cos(lat) * np.cos(t))
+                c = C2 + (dl if side == 'east' else -dl) / (2 * np.pi) * cols
+            else:
+                la = lat + (t if side == 'north' else -t)
+                over = np.abs(la) > np.pi / 2  # over the pole and down the far side
+                la = np.where(over, np.sign(la) * np.pi - la, la)
+                c = np.where(over, C2 + cols / 2, C2)
+            there = RADIUS + at(to_row(la), c)
+            up = np.degrees(np.arctan2(there * np.cos(t) - here, there * np.sin(t)))
+            np.maximum(best, up, out=best)
+        v = np.sqrt(np.clip((best + 4) / 48, 0, 1))
+        Image.fromarray(np.round(v * 255).astype(np.uint8), 'L').save(OUT / f'moon-horizon-{side}.webp', quality=92, method=6)
+        print(side, 'horizon degrees, 50/90/99%:', np.percentile(best, [50, 90, 99]).round(2))
+
+# The Moon's brightness, four times as fine as its colour: the shader takes
+# the colour from moon.webp and the light and dark from this (a colour map
+# this size would take four times the graphics memory). Rec. 709 weights on
+# the light, turned back to the sRGB curve to be stored.
+if wanted('moon-luma'):
+    c = np.asarray(Image.open(SRC / 'lroc_color_poles_8k.tif').convert('RGB'), dtype=np.float32) / 255
+    lin = np.where(c <= 0.04045, c / 12.92, ((c + 0.055) / 1.055) ** 2.4)
+    y = lin @ np.array([0.2126, 0.7152, 0.0722], dtype=np.float32)
+    srgb = np.where(y <= 0.0031308, y * 12.92, 1.055 * y ** (1 / 2.4) - 0.055)
+    Image.fromarray(np.round(srgb * 255).astype(np.uint8), 'L').save(OUT / 'moon-luma.webp', quality=88, method=6)
 
 for f in sorted(OUT.iterdir()):
     print(f'{f.name:20} {f.stat().st_size / 1024:8.0f} KB')

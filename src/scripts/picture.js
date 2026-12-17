@@ -34,9 +34,13 @@ import * as THREE from 'three';
 //
 // colour: an sRGB picture (false for data such as relief or water masks).
 // alpha: the picture has an alpha channel.
+// channel: for a grey picture (format RedFormat), which of red, green and
+// blue (0, 1, 2) to keep. Only the worker can pick one; without it a picture
+// asking for green or blue does not load.
 // setup(texture) sets anything else (wrapping, format) before the upload.
 // Resolves with the texture once all of it is on the graphics card, or with
-// null if it would not load.
+// null if it would not load. Its userData.modified is the file's
+// Last-Modified header, if it had one.
 
 // A band is sized to take about BAND_MS of the main thread to send. The cost
 // a pixel differs by device and by kind: on a desktop (Chrome, Apple M1 Max)
@@ -47,7 +51,7 @@ import * as THREE from 'three';
 // are timed apart from bands of a decoded picture.
 const BAND_MS = 6;
 const nsPerPixel = { colour: 7, data: 1.2, colourBytes: 1.5, dataBytes: 0.5 }; // a first guess, then learned
-const live = new Map(); // texture -> { blob, colour, alpha }
+const live = new Map(); // texture -> { blob, colour, alpha, channel }
 // Each job is a picture on its way up: { texture, kind, rows (the last
 // band's), done }, and either bitmap and y (the next row to send), or worker,
 // width, height, next (the next row to ask for), sent (rows sent so far) and
@@ -235,7 +239,7 @@ function send(renderer, texture, bitmap, colour) {
 
 // The same through the worker. Rejects if the worker fails, at any point:
 // the picture is then sent the older way, from the start.
-function sendThroughWorker(renderer, texture, blob, colour, still) {
+function sendThroughWorker(renderer, texture, blob, colour, channel, still) {
   return new Promise((done, fail) => {
     const worker = new Worker(new URL('./picture-worker.js', import.meta.url), { type: 'module' });
     const job = { texture, worker, kind: colour ? 'colourBytes' : 'dataBytes', rows: 0, done, width: 0, height: 0, next: 0, sent: 0, bands: [], asking: false };
@@ -260,16 +264,17 @@ function sendThroughWorker(renderer, texture, blob, colour, still) {
       enqueue(renderer, job);
       ask(job);
     };
-    worker.postMessage({ blob, grey: texture.format === THREE.RedFormat });
+    worker.postMessage({ blob, grey: texture.format === THREE.RedFormat, channel });
   });
 }
 
 // Sends a picture's file up to its texture, through the worker if it can.
 // still() says whether the texture is still wanted once it is decoded.
-function upload(renderer, texture, blob, colour, alpha, still = () => true) {
+function upload(renderer, texture, blob, colour, alpha, channel, still = () => true) {
   const decoded = () => decode(blob, colour, alpha).then((bitmap) => (still() ? send(renderer, texture, bitmap, colour) : bitmap.close()));
+  if (channel) return workers ? sendThroughWorker(renderer, texture, blob, colour, channel, still) : Promise.reject(new Error('no worker'));
   if (alpha || !workers) return decoded();
-  return sendThroughWorker(renderer, texture, blob, colour, still).catch(decoded);
+  return sendThroughWorker(renderer, texture, blob, colour, 0, still).catch(decoded);
 }
 
 function watch(renderer) {
@@ -280,25 +285,28 @@ function watch(renderer) {
     dropStages(renderer.getContext());
   });
   renderer.domElement.addEventListener('webglcontextrestored', () => {
-    for (const [texture, { blob, colour, alpha }] of live) {
-      upload(renderer, texture, blob, colour, alpha, () => live.has(texture)).catch(() => {});
+    for (const [texture, { blob, colour, alpha, channel }] of live) {
+      upload(renderer, texture, blob, colour, alpha, channel, () => live.has(texture)).catch(() => {});
     }
   });
 }
 
-export function loadPicture(renderer, url, { colour = true, alpha = false, setup } = {}) {
+export function loadPicture(renderer, url, { colour = true, alpha = false, channel = 0, setup } = {}) {
   watch(renderer);
+  let modified = null;
   return fetch(url)
     .then((answer) => {
       if (!answer.ok) throw new Error(`${url} ${answer.status}`);
+      modified = answer.headers.get('last-modified');
       return answer.blob();
     })
     .then(async (blob) => {
       const texture = new THREE.Texture();
+      texture.userData.modified = modified;
       if (colour) texture.colorSpace = THREE.SRGBColorSpace;
       if (setup) setup(texture);
-      await upload(renderer, texture, blob, colour, alpha);
-      live.set(texture, { blob, colour, alpha });
+      await upload(renderer, texture, blob, colour, alpha, channel);
+      live.set(texture, { blob, colour, alpha, channel });
       texture.addEventListener('dispose', () => live.delete(texture));
       return texture;
     })

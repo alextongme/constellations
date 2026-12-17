@@ -56,8 +56,10 @@ export const BODIES = {
 // The photographs: a map of each body a spacecraft has been to, the whole
 // globe unrolled flat (public/textures, made by scripts/textures.py; sources
 // in src/data/NOTICE.md). Longitude 0 is at the middle of each map, 180 at
-// Pluto's (centre). The Sun, Ceres and the small moons are still drawn, and
-// so are Haumea, Makemake and Eris, which nothing has ever flown past.
+// Pluto's (centre). Ceres and the small moons are still drawn, and so are
+// Haumea, Makemake and Eris, which nothing has ever flown past. The Sun's
+// Earth-facing side is NASA's newest photograph (sun-photo.js); its far side
+// is drawn.
 // luma: the body's brightness, sharper than its colour map: the colour
 // comes from map, the light and dark from luma.
 // px: the width of the sharper of the two.

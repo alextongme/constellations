@@ -1,5 +1,19 @@
 {
   "redirects": [
     { "source": "/", "destination": "https://alextong.me/constellations", "permanent": true }
+  ],
+  "rewrites": [
+    { "source": "/sun/hmi-2048.jpg", "destination": "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_2048_HMIIF.jpg" },
+    { "source": "/sun/hmi-4096.jpg", "destination": "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_4096_HMIIF.jpg" }
+  ],
+  "headers": [
+    {
+      "source": "/sun/:file*",
+      "headers": [
+        { "key": "x-vercel-enable-rewrite-caching", "value": "1" },
+        { "key": "CDN-Cache-Control", "value": "max-age=900" },
+        { "key": "Cache-Control", "value": "public, max-age=900" }
+      ]
+    }
   ]
 }

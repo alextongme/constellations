@@ -5,6 +5,7 @@ import { SUN_RADIUS_KM, seenFrom } from './planets.js';
 import { BODIES, IN_MS, MAPS, MOONS, OUT_MS, RING_SPAN_KM, axes, daysFromJ2000, flightTime, speedUp, systemAt } from './bodies.js';
 import { closeFade } from './close-fade.js';
 import { EARTH_SHELL, LEVELS, earthFragment, earthMaps, earthVertex } from './earth.js';
+import { finish, toLinear } from './finish.js';
 import { loadPicture } from './picture.js';
 import { TREKS, createTileMask, createTiles } from './tiles.js';
 import { BODY_TILES, bodyTilesGlsl, tileUrl, viewReach, wantedLevels } from './body-tiles.js';
@@ -258,6 +259,8 @@ const bodyFragment = /* glsl */ `
   ${noise}
   ${rings}
   ${craterGlsl}
+  ${toLinear}
+  ${finish}
 
   void main() {
     vec3 p = normalize(vLocal);
@@ -287,7 +290,8 @@ const bodyFragment = /* glsl */ `
     float core = smoothstep(0.67, 0.7, spot) * region;
     col += vec3(1.0, 0.9, 0.75) * 0.3 * smoothstep(0.52, 0.62, busy) * belt * (1.0 - m) * (1.0 - m) * (1.0 - fringe);
     col *= 1.0 - 0.38 * fringe - 0.5 * core;
-    gl_FragColor = vec4(col, 1.0);
+    // Its colours were set by eye as a screen's, so they are kept as they are.
+    gl_FragColor = vec4(finish(toLinear(col)), 1.0);
     return;
   #endif
 
@@ -377,7 +381,7 @@ const bodyFragment = /* glsl */ `
       float t = -P.y / uSunLocal.y;
       if (t > 0.0) light *= 1.0 - 0.8 * ringDensity(length((P + t * uSunLocal).xz));
     }
-    gl_FragColor = vec4(col * light + col * 0.012, 1.0);
+    gl_FragColor = vec4(finish(toLinear(col) * (light + 0.002)), 1.0);
   }
 `;
 
@@ -400,6 +404,8 @@ const ringFragment = /* glsl */ `
   varying vec3 vH;
   varying vec3 vPosW;
   ${rings}
+  ${toLinear}
+  ${finish}
 
   void main() {
     float r = length(vH.xz);
@@ -416,7 +422,7 @@ const ringFragment = /* glsl */ `
     float sunUp = dot(uPole, uSun);
     float camUp = dot(uPole, cameraPosition - vPosW);
     float lit = sunUp * camUp > 0.0 ? 0.55 + 0.45 * sqrt(abs(sunUp)) : 0.06 + 0.4 * (1.0 - d);
-    gl_FragColor = vec4(colour * lit * (1.0 - 0.92 * shadow), d);
+    gl_FragColor = vec4(finish(toLinear(colour) * lit * (1.0 - 0.92 * shadow)), d);
   }
 `;
 
@@ -464,6 +470,8 @@ const moonFragment = /* glsl */ `
   varying vec3 vPosW;
   ${noise}
   ${craterGlsl}
+  ${toLinear}
+  ${finish}
   void main() {
     vec3 n = normalize(vNormalW);
     vec3 col = uColour;
@@ -485,7 +493,7 @@ const moonFragment = /* glsl */ `
       col *= (0.82 + 0.36 * fbm(p * 3.0 + uSeed)) * (1.0 + 0.6 * bright);
       n = normalize(p - (g - p * dot(g, p)));
     }
-    gl_FragColor = vec4(col * (max(dot(n, uSun), 0.0) * shade + 0.015), 1.0);
+    gl_FragColor = vec4(finish(toLinear(col) * (max(dot(n, uSun), 0.0) * shade + 0.002)), 1.0);
   }
 `;
 
@@ -514,6 +522,8 @@ const airFragment = /* glsl */ `
   uniform float uG;       // how much it throws forward
   uniform float uSoft;
   varying vec3 vP;
+  ${toLinear}
+  ${finish}
 
   void main() {
     vec3 d = normalize(vP - uCamP);
@@ -533,20 +543,16 @@ const airFragment = /* glsl */ `
     float lit = smoothstep(-uSoft - 0.1, uSoft + 0.1, sunUp);
     float c = dot(d, uSunP);
     float phase = (1.0 - uG * uG) / pow(1.0 + uG * uG - 2.0 * uG * c, 1.5);
-    gl_FragColor = vec4(uColour * (1.0 - exp(-uTau * column)) * lit * min(phase, 6.0) * 0.6, 1.0);
+    // Added over the ground already on screen, where a screen's colour is the
+    // nearer guess at what adding light does; as light, it hazed the disc.
+    gl_FragColor = vec4(finish(toLinear(uColour * (1.0 - exp(-uTau * column)) * lit * min(phase, 6.0) * 0.6)), 1.0);
   }
 `;
 
 // ── Photographed surfaces ──
 // The maps hold the colours a screen shows; light is worked out on the true
-// amounts and turned back at the end, which keeps the edge of night as
-// sharp as it is in a photograph.
-const toDisplay = /* glsl */ `
-  vec3 toDisplay(vec3 c) {
-    c = clamp(c, 0.0, 1.0);
-    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-  }
-`;
+// amounts and turned back at the end (finish.js), which keeps the edge of
+// night as sharp as it is in a photograph.
 
 const mapVertex = /* glsl */ `
   uniform vec3 uInvScale2;
@@ -587,7 +593,7 @@ const mapFragment = /* glsl */ `
   varying vec3 vLocal;
   varying vec3 vNormalW;
   varying vec3 vPosW;
-  ${toDisplay}
+  ${finish}
 
   void main() {
     vec3 p = normalize(vLocal);
@@ -645,7 +651,7 @@ const mapFragment = /* glsl */ `
       float cover = min(1.0, (r * r) / (blur * blur));
       light *= 1.0 - cover * (1.0 - smoothstep(r - blur, r + blur, length(c - along * uSun)));
     }
-    gl_FragColor = vec4(toDisplay(ground * light), 1.0);
+    gl_FragColor = vec4(finish(ground * light), 1.0);
   }
 `;
 
@@ -660,7 +666,7 @@ const ringMapFragment = /* glsl */ `
   uniform float uPolar;
   varying vec3 vH;
   varying vec3 vPosW;
-  ${toDisplay}
+  ${finish}
 
   void main() {
     vec4 ring = texture2D(tRings, vec2((length(vH.xz) - uSpan.x) / uSpan.y, 0.5));
@@ -674,7 +680,7 @@ const ringMapFragment = /* glsl */ `
     float sunUp = dot(uPole, uSun);
     float camUp = dot(uPole, cameraPosition - vPosW);
     float lit = sunUp * camUp > 0.0 ? 0.55 + 0.45 * sqrt(abs(sunUp)) : 0.06 + 0.4 * (1.0 - d);
-    gl_FragColor = vec4(toDisplay(ring.rgb * RING_GAIN * lit * (1.0 - 0.92 * shadow)), d);
+    gl_FragColor = vec4(finish(ring.rgb * RING_GAIN * lit * (1.0 - 0.92 * shadow)), d);
   }
 `;
 // How much steeper than true the Moon's slopes are drawn.
@@ -1322,6 +1328,8 @@ export function createCloseup(renderer, labelLayer, reduceMotion) {
     // Keep to the day side of each body (YOLO mode).
     set sunlit(on) { sunlit = on; },
     get name() { return body ? body.name : null; },
+    // What lights the view, for the sky's exposure (scene.js).
+    get glare() { return body && { centre: body.mesh.position, radius: 1, sun: sunW, star: body.name === 'Sun' }; },
     get active() { return phase !== 'off'; },
     get phase() { return phase; },
   };

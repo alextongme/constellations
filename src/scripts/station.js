@@ -667,6 +667,8 @@ export function createStation(renderer, reduceMotion) {
     prepare(name, skyMs) { return prepare(skyMs); },
     set sunlit(on) {}, // it is put in daylight anyway
     get name() { return built ? 'ISS' : null; },
+    // What lights the view, for the sky's exposure (scene.js): Earth below.
+    get glare() { return built && { centre: built.earth.position, radius: R, sun, star: false }; },
     get active() { return phase !== 'off'; },
     get phase() { return phase; },
   };

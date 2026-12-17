@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { EARTH_KM } from './station-data.js';
 import { SIDE, tilesAround } from './tiles.js';
+import { finish } from './finish.js';
 import { loadPicture } from './picture.js';
 
 // Earth as drawn up close: under the space station (station.js) and as a
@@ -67,10 +68,7 @@ export const earthFragment = /* glsl */ `
   // Rayleigh's blue, and a little dust that scatters every colour.
   const vec3 TAU = vec3(0.07, 0.12, 0.24);
 
-  vec3 toDisplay(vec3 c) {
-    c = clamp(c, 0.0, 1.0);
-    return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-  }
+  ${finish}
 
   // The air a ray crosses, in atmospheres, by the cosine of its angle from
   // straight up: 1 overhead, 40 along the ground (Rozenberg, 1966).
@@ -234,7 +232,7 @@ ${tiled('lights', 'tNightTiles', 1)}
       // and adds its own light, most toward the edge, where there is most.
       vec3 through = exp(-TAU * airMass(dot(n, -rd)));
       colour = colour * through + airLit * sunlight(mu, 0.6) * (1.0 - through);
-      gl_FragColor = vec4(toDisplay(colour), 1.0);
+      gl_FragColor = vec4(finish(colour), 1.0);
     } else {
       // The air past the edge: the ray crosses 76 atmospheres of it where it
       // skims the ground, and less by half every 5.5 km higher.
@@ -243,7 +241,7 @@ ${tiled('lights', 'tNightTiles', 1)}
       vec3 through = exp(-TAU * 76.0 * exp(-height / 8.0));
       float fade = smoothstep(1.0, 0.7, (closest - 1.0) / (top - 1.0));
       vec3 glow = airLit * sunlight(mu, 0.6) * (1.0 - through);
-      gl_FragColor = vec4(toDisplay(glow), 1.0 - through.g) * fade;
+      gl_FragColor = vec4(finish(glow), 1.0 - through.g) * fade;
     }
 #endif
   }

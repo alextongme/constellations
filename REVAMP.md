@@ -118,7 +118,7 @@ The March 2026 revamp kept the 2020 scene: textured planets, ships, asteroids an
 - **Honest about the model.** The Milky Way band is drawn by a shader in galactic coordinates, not photographed; the page and the README say so. The README's "How accurate is it?" table lists what is measured, converted, conventional or modelled.
 
 **Rendering**:
-- All stars are one `THREE.Points` draw. Each star carries both positions (sky and space) and the shader mixes them by one uniform, so the switch is a single tween. In 3D, a star's size comes from m = M + 5 log₁₀(d / 10 pc) measured from the camera, so stars brighten as you approach them.
+- All stars are one `THREE.Points` draw. Each star carries both positions (sky and space) and the shader mixes them by one uniform, so the switch is a single tween. In 3D, a star's light comes from m = M + 5 log₁₀(d / 10 pc) measured from the camera, so stars brighten as you approach them.
 - Constellation lines use the same two-position trick, plus a per-segment index so a picked figure draws itself stroke by stroke.
 - Picking measures the pointer's distance to every projected line segment on screen (18px for a mouse, 32px for touch), so a thin line is still easy to tap.
 - The panel covers part of the screen, so the projection is shifted with `camera.setViewOffset` to centre the view in the open sky beside or above it. Labels and picking use the same projection, so they follow without extra code.
